@@ -10,8 +10,6 @@ A world map and minimap for Minecraft Bedrock Edition, built as a LeviLamina cli
 With the server mod, the server draws the map from the saved world and shares it, so players can also see
 places they have never visited and where other players are.
 
-> The in-game screens and messages are currently in Japanese only.
-
 ## Table of Contents
 
 1. [Features](#features)
@@ -36,6 +34,7 @@ places they have never visited and where other players are.
   Temporary waypoints disappear on arrival, and death points are recorded automatically.
 - **Footsteps**: the path you walked recently.
 - **Config screen**: switches, sliders and dropdowns in an Ore UI style.
+- **Languages**: English, Japanese and Simplified Chinese. WorldAtlas follows the game's language, and you can also choose one yourself.
 
 With WorldAtlasServer on the server:
 
@@ -77,7 +76,8 @@ On the world map:
 | Cave mode / cave height | `C` / `PageUp`, `PageDown` |
 | Close | `Esc` |
 
-The settings are behind the gear icon at the top left of the map.
+The settings are behind the gear icon at the top left of the map. The language is at the bottom of that screen.
+On **Auto**, WorldAtlas uses the game's language, and English when it does not have that language.
 Maps, waypoints and settings are saved in `mods/WorldAtlas/data/`.
 
 ## Server-side mod (WorldAtlasServer)

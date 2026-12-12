@@ -23,6 +23,8 @@ float u();
 ImFont* font();
 float   fontSize();
 ImVec2  textSize(char const* text, float size = 0);
+// The text size (`size`, or the UI one) made smaller, down to 70 %, until `text` fits in `width`.
+float fitSize(char const* text, float width, float size = 0);
 // Text with Minecraft's drop shadow; `centred` centres it on pos.x.
 void text(ImDrawList* dl, ImVec2 pos, ImU32 color, char const* text, bool centred = false, float size = 0);
 

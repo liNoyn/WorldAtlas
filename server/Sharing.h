@@ -3,6 +3,7 @@
 // to share, and Beous replay areas started from the map.
 
 #include "atlas/Protocol.h"
+#include "atlas/Strings.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -35,11 +36,11 @@ public:
     void load(std::filesystem::path file);
     [[nodiscard]] static bool beousInstalled();
     // Runs Beous' commands as `player` (so Beous' own permission rules apply).
-    // Returns an error text, or nullopt on success.
-    std::optional<std::string> start(Player& player, proto::ReplayArea area);
+    // Returns what to tell the player, or nullopt on success.
+    std::optional<NoticeText> start(Player& player, proto::ReplayArea area);
     // One virtual camera (`/beous cam`); its square is kept as an area of the same name.
-    std::optional<std::string> startCam(Player& player, proto::ReplayArea area, proto::ReplayCam cam);
-    std::optional<std::string> stop(Player& player, std::string const& name);
+    std::optional<NoticeText> startCam(Player& player, proto::ReplayArea area, proto::ReplayCam cam);
+    std::optional<NoticeText> stop(Player& player, std::string const& name);
     [[nodiscard]] std::vector<proto::ReplayArea> const& all() const { return mItems; }
     [[nodiscard]] std::vector<proto::ReplayCam> const&  cams() const { return mCams; }
 

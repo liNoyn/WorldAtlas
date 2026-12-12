@@ -177,19 +177,19 @@ void ReplayAreas::save() const {
 
 bool ReplayAreas::beousInstalled() { return ll::mod::ModManagerRegistry::getInstance().hasMod("Beous"); }
 
-std::optional<std::string> ReplayAreas::start(Player& player, proto::ReplayArea area) {
-    if (!beousInstalled()) return "このサーバーには Beous が入っていません";
-    if (!proto::validReplayName(area.name)) return "録画名は英数字と _ で 8 文字まで";
+std::optional<NoticeText> ReplayAreas::start(Player& player, proto::ReplayArea area) {
+    if (!beousInstalled()) return NoticeText{Str::NoticeNoBeous, {}};
+    if (!proto::validReplayName(area.name)) return NoticeText{Str::NoticeBadName, {}};
     if (std::any_of(mItems.begin(), mItems.end(), [&](auto const& a) { return a.name == area.name; }))
-        return "同じ名前の録画が動いています: " + area.name;
-    if (static_cast<int>(player.getDimensionId()) != area.dim) return "録画する次元にいる必要があります（Beous はコマンドを打った人の次元で撮ります）";
+        return NoticeText{Str::NoticeSameName, area.name};
+    if (static_cast<int>(player.getDimensionId()) != area.dim) return NoticeText{Str::NoticeWrongDim, {}};
     auto lo = [](int a, int b) { return std::min(a, b); };
     auto hi = [](int a, int b) { return std::max(a, b); };
     int  x1 = lo(area.x1, area.x2), x2 = hi(area.x1, area.x2), z1 = lo(area.z1, area.z2), z2 = hi(area.z1, area.z2);
-    if (x2 - x1 > 20000 || z2 - z1 > 20000) return "範囲が広すぎます";
+    if (x2 - x1 > 20000 || z2 - z1 > 20000) return NoticeText{Str::NoticeTooLarge, {}};
     std::string cmd = "beous grid " + area.name + " " + std::to_string(x1) + " " + std::to_string(z1) + " " + std::to_string(x2) + " "
                     + std::to_string(z2);
-    if (!runAs(player, cmd)) return "Beous が録画を始められませんでした（チャットの理由を確認してください）";
+    if (!runAs(player, cmd)) return NoticeText{Str::NoticeStartFailed, {}};
     if (!area.title.empty()) runAs(player, "beous title " + area.name + " " + quoted(area.title));
     area.x1    = x1;
     area.x2    = x2;
@@ -202,20 +202,20 @@ std::optional<std::string> ReplayAreas::start(Player& player, proto::ReplayArea 
     return std::nullopt;
 }
 
-std::optional<std::string> ReplayAreas::startCam(Player& player, proto::ReplayArea area, proto::ReplayCam cam) {
-    if (!beousInstalled()) return "このサーバーには Beous が入っていません";
-    if (!proto::validReplayName(area.name)) return "録画名は英数字と _ で 8 文字まで";
+std::optional<NoticeText> ReplayAreas::startCam(Player& player, proto::ReplayArea area, proto::ReplayCam cam) {
+    if (!beousInstalled()) return NoticeText{Str::NoticeNoBeous, {}};
+    if (!proto::validReplayName(area.name)) return NoticeText{Str::NoticeBadName, {}};
     if (std::any_of(mItems.begin(), mItems.end(), [&](auto const& a) { return a.name == area.name; }))
-        return "同じ名前の録画が動いています: " + area.name;
-    if (static_cast<int>(player.getDimensionId()) != area.dim) return "録画する次元にいる必要があります（Beous はコマンドを打った人の次元で撮ります）";
+        return NoticeText{Str::NoticeSameName, area.name};
+    if (static_cast<int>(player.getDimensionId()) != area.dim) return NoticeText{Str::NoticeWrongDim, {}};
     if (!std::isfinite(cam.x) || !std::isfinite(cam.y) || !std::isfinite(cam.z) || std::abs(cam.x) > 3.0e7f || std::abs(cam.z) > 3.0e7f)
-        return "カメラの位置が正しくありません";
+        return NoticeText{Str::NoticeBadCam, {}};
     int const radius = std::clamp<int>(cam.radius, 2, 64);
     float const y    = std::clamp(cam.y, area.dim == 1 ? 1.f : -60.f, area.dim == 1 ? 126.f : 318.f);
     char      pos[96];
     std::snprintf(pos, sizeof(pos), "%.1f %.1f %.1f", cam.x, y, cam.z);
     if (!runAs(player, "beous cam " + area.name + " " + pos + " " + std::to_string(radius)))
-        return "Beous が録画を始められませんでした（チャットの理由を確認してください）";
+        return NoticeText{Str::NoticeStartFailed, {}};
     if (!area.title.empty()) runAs(player, "beous title " + area.name + " " + quoted(area.title));
     // the square Beous records: the camera's chunk and `radius` chunks around it
     int const cx = static_cast<int>(std::floor(cam.x)) >> 4, cz = static_cast<int>(std::floor(cam.z)) >> 4;
@@ -234,16 +234,16 @@ std::optional<std::string> ReplayAreas::startCam(Player& player, proto::ReplayAr
     return std::nullopt;
 }
 
-std::optional<std::string> ReplayAreas::stop(Player& player, std::string const& name) {
+std::optional<NoticeText> ReplayAreas::stop(Player& player, std::string const& name) {
     auto it = std::find_if(mItems.begin(), mItems.end(), [&](auto const& a) { return a.name == name; });
-    if (it == mItems.end()) return "その録画はありません: " + name;
+    if (it == mItems.end()) return NoticeText{Str::NoticeNoSuch, name};
     if (!beousInstalled()) {
         mItems.erase(it);
         std::erase_if(mCams, [&](auto const& c) { return c.name == name; });
         save();
         return std::nullopt;
     }
-    if (!runAs(player, "beous stop " + name)) return "Beous が録画を止められませんでした（チャットの理由を確認してください）";
+    if (!runAs(player, "beous stop " + name)) return NoticeText{Str::NoticeStopFailed, {}};
     mItems.erase(it);
     std::erase_if(mCams, [&](auto const& c) { return c.name == name; });
     save();

@@ -7,7 +7,9 @@
 #include "atlas/Protocol.h"
 #include "atlas/Region.h"
 #include "atlas/RegionStore.h"
+#include "atlas/Strings.h"
 
+#include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -441,10 +443,84 @@ static void testProtocol() {
     CHECK(!proto::decode(bad)); // trailing bytes
 }
 
+// The printf conversions of a text, e.g. "%s%.0f%zu".
+static std::string conversions(std::string_view s) {
+    std::string out;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] != '%') continue;
+        if (i + 1 < s.size() && s[i + 1] == '%') {
+            ++i;
+            out += "%%";
+            continue;
+        }
+        do out += s[i];
+        while (!std::isalpha(static_cast<unsigned char>(s[i])) && ++i < s.size());
+        if (i < s.size() && s[i] == 'z' && i + 1 < s.size()) out += s[++i];
+    }
+    return out;
+}
+
+// UTF-8 characters, an ideograph or kana as two columns.
+static int columns(std::string_view s) {
+    int n = 0;
+    for (char c : s) {
+        auto const u = static_cast<unsigned char>(c);
+        if ((u & 0xC0) != 0x80) n += u >= 0xE0 ? 2 : 1;
+    }
+    return n;
+}
+
+static void testStrings() {
+    for (int i = 0; i < static_cast<int>(Str::Count); ++i) {
+        auto const id = static_cast<Str>(i);
+        std::string_view const en = text(id, Lang::English);
+        for (Lang const l : kLanguages) {
+            std::string_view const t = text(id, l);
+            bool const ok = !t.empty() && conversions(t) == conversions(en);
+            if (!ok) std::printf("  text %d (%s), %s\n", i, en.data(), langCode(l));
+            CHECK(ok);
+        }
+        // English has no ideographs, kana or full-width punctuation (but the languages' own names)
+        bool const ascii = id == Str::LangJa || id == Str::LangZh || columns(en) == static_cast<int>(en.size()) || en.find("\u00d7") != en.npos;
+        if (!ascii) std::printf("  text %d (%s)\n", i, en.data());
+        CHECK(ascii);
+    }
+    CHECK(conversions("a %.0f%% %zu %s") == "%.0f%%%zu%s");
+    CHECK(biomeText("plains", Lang::English) == "Plains" && biomeText("plains", Lang::Japanese) == "平原");
+    CHECK(biomeText("something_new", Lang::Chinese) == "something_new");
+
+    CHECK(langFromCode("ja_JP") == Lang::Japanese && langFromCode("zh_CN") == Lang::Chinese && langFromCode("zh-TW") == Lang::Chinese);
+    CHECK(langFromCode("en_US") == Lang::English && langFromCode("ko_KR") == Lang::English && langFromCode("jam_JM") == Lang::English);
+    CHECK(langFromCode("") == Lang::Unknown);
+    setLanguage(Lang::Chinese);
+    CHECK(language() == Lang::Chinese && std::string_view(tr(Str::Done)) == "完成");
+    setLanguage(Lang::Unknown);
+    CHECK(language() == Lang::English);
+
+    // notices: from an older server (Japanese), from a newer one, unknown text
+    CHECK(localizeNotice("録画を開始しました: map1", Lang::English) == "Recording started: map1");
+    CHECK(localizeNotice("範囲が広すぎます", Lang::Chinese) == "范围过大");
+    for (int i = static_cast<int>(Str::NoticePutRefused); i <= static_cast<int>(Str::NoticeStopFailed); ++i) {
+        auto const id    = static_cast<Str>(i);
+        bool const named = std::string_view(text(id, Lang::English)).ends_with(": ");
+        NoticeText const n{id, named ? "town_1" : ""};
+        for (Lang const a : kLanguages)
+            for (Lang const b : kLanguages) CHECK(localizeNotice(n.in(a), b) == n.in(b));
+    }
+    CHECK(localizeNotice("hello", Lang::Japanese) == "hello");
+
+    // the language in Hello; older clients send none
+    for (Lang const l : kLanguages) {
+        auto d = proto::decode(proto::encode(proto::Hello{proto::kVersion, proto::kHelloCheckOnly | proto::helloLangBits(l)}));
+        CHECK(d && proto::helloLang(std::get<proto::Hello>(*d).caps) == l && (std::get<proto::Hello>(*d).caps & proto::kHelloCheckOnly));
+    }
+    CHECK(proto::helloLang(proto::kHelloCheckOnly) == Lang::Unknown && proto::helloLang(200u << 8) == Lang::English);
+}
+
 int main() {
     struct T { char const* name; void (*fn)(); };
     T tests[] = {{"nbt", testNbt}, {"chunkKey", testChunkKey}, {"subChunk", testSubChunkDecode},
-                 {"data3d", testData3D}, {"scanChunk", testScanChunk}, {"region", testRegion}, {"regionStore", testRegionStore}, {"protocol", testProtocol}, {"brarchive", testBrarchive}, {"protocolSharing", testProtocolSharing}};
+                 {"data3d", testData3D}, {"scanChunk", testScanChunk}, {"region", testRegion}, {"regionStore", testRegionStore}, {"protocol", testProtocol}, {"brarchive", testBrarchive}, {"protocolSharing", testProtocolSharing}, {"strings", testStrings}};
     for (auto& t : tests) {
         std::printf("[%s]\n", t.name);
         try {

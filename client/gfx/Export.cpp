@@ -1,7 +1,10 @@
 #include "gfx/Export.h"
 
+#include "atlas/Strings.h"
+
 #include <algorithm>
 #include <climits>
+#include <cstdio>
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -27,7 +30,7 @@ bool MapExport::start(RegionStore* store, int dim, std::filesystem::path file, S
         std::string result;
         try {
             auto refs = store->index(dim);
-            if (refs.empty()) throw std::runtime_error("このディメンションの地図がまだありません");
+            if (refs.empty()) throw std::runtime_error(tr(Str::ExportEmpty));
             int x0 = INT_MAX, z0 = INT_MAX, x1 = INT_MIN, z1 = INT_MIN;
             for (auto const& r : refs) {
                 x0 = std::min(x0, r.x);
@@ -56,11 +59,15 @@ bool MapExport::start(RegionStore* store, int dim, std::filesystem::path file, S
             }
             std::error_code ec;
             std::filesystem::create_directories(file.parent_path(), ec);
-            if (!stbi_write_png(file.string().c_str(), w, h, 4, img.data(), w * 4)) throw std::runtime_error("PNG を書き込めませんでした");
-            result = "書き出しました: " + file.filename().string() + "（" + std::to_string(w) + "×" + std::to_string(h)
-                   + (f > 1 ? "、1 ピクセル = " + std::to_string(f) + " ブロック" : "") + "）";
+            if (!stbi_write_png(file.string().c_str(), w, h, 4, img.data(), w * 4)) throw std::runtime_error(tr(Str::ExportWrite));
+            char line[320];
+            if (f > 1) std::snprintf(line, sizeof(line), tr(Str::ExportedScaled), file.filename().string().c_str(), w, h, f);
+            else std::snprintf(line, sizeof(line), tr(Str::Exported), file.filename().string().c_str(), w, h);
+            result = line;
         } catch (std::exception const& e) {
-            result = std::string("書き出しに失敗: ") + e.what();
+            char line[320];
+            std::snprintf(line, sizeof(line), tr(Str::ExportFailed), e.what());
+            result = line;
         }
         {
             std::lock_guard lock(mMutex);

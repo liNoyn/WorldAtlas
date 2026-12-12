@@ -100,7 +100,7 @@ bool loadCustomCompass() {
 
 ImFont* serifFont() {
     auto& fonts = ImGui::GetIO().Fonts->Fonts;
-    return fonts.Size > 2 ? fonts[2] : (fonts.Size > 1 ? fonts[1] : fonts[0]);
+    return fonts.Size > 1 ? fonts[1] : fonts[0];
 }
 
 // An ornamental compass rose drawn for WorldAtlas, in white: a ring of scrolls and

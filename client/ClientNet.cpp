@@ -24,6 +24,8 @@
 #include "mc/client/renderer/game/LevelRenderer.h"
 #include "mc/client/renderer/game/LevelRendererPlayer.h"
 #include "mc/deps/renderer/Camera.h"
+#include "mc/locale/I18n.h"
+#include "mc/locale/Localization.h"
 
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/level/BlockPos.h"
@@ -188,6 +190,14 @@ bool installClientHooks() {
         if (!g_enabled || !ci) return;
         g_inLevel    = ci->getLocalPlayer() != nullptr;
         g_lastTickUs = nowUs();
+        // the game's language, before the first Hello and then about once a second
+        static int langTick = 0;
+        if (langTick++ % 20 == 0) {
+            try {
+                MapUi::instance().setGameLanguage(langFromCode(getI18n().getCurrentLanguage()->mCode.get()));
+            } catch (...) {
+            }
+        }
         AtlasClient::instance().tick(snapshot(*ci));
         LocalMap::instance().tick(*ci, MapUi::instance().mapsWithoutServer());
         GameColors::instance().tick();

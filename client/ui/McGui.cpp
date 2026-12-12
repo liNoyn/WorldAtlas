@@ -54,21 +54,21 @@ float bevel(ImDrawList* dl, ImVec2 a, ImVec2 b, Look const& look, bool hovered, 
 void plain(ImDrawList* dl, ImVec2 pos, ImU32 col, char const* t, float size = 0) { dl->AddText(font(), size > 0 ? size : fontSize(), pos, col, t); }
 
 void centredLabel(ImDrawList* dl, ImVec2 a, ImVec2 b, char const* t, ImU32 col, float dy = 0) {
-    float const fs = fontSize();
-    ImVec2      ts = textSize(t);
     float const pad = px() * 3;
+    float const fs  = fitSize(t, b.x - a.x - pad * 2);
+    ImVec2      ts  = textSize(t, fs);
     dl->PushClipRect({a.x + pad, a.y}, {b.x - pad, b.y}, true);
     float x = ts.x > b.x - a.x - pad * 2 ? a.x + pad : std::round((a.x + b.x - ts.x) * 0.5f);
-    plain(dl, {x, std::round((a.y + b.y - fs) * 0.5f + dy)}, col, t);
+    plain(dl, {x, std::round((a.y + b.y - fs) * 0.5f + dy)}, col, t, fs);
     dl->PopClipRect();
 }
 
 // A settings row: the label on the left, clipped before the control at `right`.
 void rowLabel(ImDrawList* dl, ImVec2 a, ImVec2 b, float right, char const* t, bool hovered) {
     if (hovered) dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 16));
-    float const fs = fontSize();
+    float const fs = fitSize(t, right - a.x - px() * 6);
     dl->PushClipRect(a, {right - px() * 3, b.y}, true);
-    plain(dl, {std::round(a.x + px() * 3), std::round((a.y + b.y - fs) * 0.5f)}, kWhite, t);
+    plain(dl, {std::round(a.x + px() * 3), std::round((a.y + b.y - fs) * 0.5f)}, kWhite, t, fs);
     dl->PopClipRect();
 }
 
@@ -105,6 +105,12 @@ ImFont* font() {
 float fontSize() { return std::round(g_u * 9.0f); }
 
 ImVec2 textSize(char const* t, float size) { return font()->CalcTextSizeA(size > 0 ? size : fontSize(), FLT_MAX, 0, t); }
+
+float fitSize(char const* t, float width, float size) {
+    float const fs = size > 0 ? size : fontSize();
+    float const w  = textSize(t, fs).x;
+    return w <= width || width <= 0 ? fs : std::max(std::floor(fs * width / w), std::round(fs * 0.7f));
+}
 
 void text(ImDrawList* dl, ImVec2 pos, ImU32 color, char const* t, bool centred, float size) {
     float const fs = size > 0 ? size : fontSize();
@@ -253,7 +259,8 @@ bool slider(char const* id, char const* lbl, float& value, float lo, float hi, c
     std::snprintf(v, sizeof(v), format, value);
     float const vw = textSize(v).x;
     dl->PushClipRect(pos, {b.x - vw - p * 6, b.y}, true);
-    plain(dl, {std::round(pos.x + p * 3), std::round(pos.y + p)}, kWhite, lbl);
+    float const ls = fitSize(lbl, size.x - vw - p * 9);
+    plain(dl, {std::round(pos.x + p * 3), std::round(pos.y + p + (fs - ls) * 0.5f)}, kWhite, lbl, ls);
     dl->PopClipRect();
     plain(dl, {std::round(b.x - p * 3 - vw), std::round(pos.y + p)}, IM_COL32(208, 209, 212, 255), v);
     // the track below: green up to the knob
@@ -340,7 +347,9 @@ void tooltip(char const* t) {
     ImVec2 const ds = ImGui::GetIO().DisplaySize;
     ImVec2       m  = ImGui::GetIO().MousePos;
     float const  p  = px();
-    ImVec2       ts = textSize(t);
+    // long explanations wrap instead of running off the screen
+    float const  wrap = std::min(ds.x * 0.6f, 260 * g_u);
+    ImVec2       ts   = font()->CalcTextSizeA(fontSize(), FLT_MAX, wrap, t);
     ImVec2       a{m.x + 12 * g_u, m.y - 12 * g_u};
     ImVec2       size{ts.x + 8 * p, ts.y + 8 * p};
     if (a.x + size.x > ds.x) a.x = std::max(0.0f, m.x - 12 * g_u - size.x);
@@ -349,7 +358,7 @@ void tooltip(char const* t) {
     // a dark box with a light grey outline
     dl->AddRectFilled(a, b, IM_COL32(140, 141, 144, 255));
     dl->AddRectFilled({a.x + p, a.y + p}, {b.x - p, b.y - p}, IM_COL32(30, 30, 31, 245));
-    plain(dl, {a.x + 4 * p, a.y + 4 * p}, kWhite, t);
+    dl->AddText(font(), fontSize(), {a.x + 4 * p, a.y + 4 * p}, kWhite, t, nullptr, wrap);
 }
 
 namespace {

@@ -59,6 +59,7 @@ private:
         std::deque<Want>      wanted; // regions requested, served in order (cave layers once built)
         std::set<std::string> facesSent;
         std::uint64_t         lastShareTick = 0;
+        Lang                  lang = Lang::Japanese; // for notices; from the last Hello
     };
 
     void handle(NetworkIdentifier const& source, proto::Message const& msg);

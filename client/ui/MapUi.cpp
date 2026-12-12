@@ -3,6 +3,7 @@
 #include "AtlasClient.h"
 #include "ClientNet.h"
 #include "atlas/ChunkKey.h"
+#include "atlas/Strings.h"
 #include "game/GameColors.h"
 #include "gfx/DX11Hook.h"
 #include "ui/Icons.h"
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <ctime>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 
 #include <backends/imgui_impl_dx11.h>
@@ -39,9 +41,9 @@ ImU32 rgbCol(std::uint32_t rgb, int a = 255) { return IM_COL32((rgb >> 16) & 0xF
 
 char const* dimName(int dim) {
     switch (dim) {
-    case 1: return "ネザー";
-    case 2: return "ジ・エンド";
-    default: return "オーバーワールド";
+    case 1: return tr(Str::Nether);
+    case 2: return tr(Str::TheEnd);
+    default: return tr(Str::Overworld);
     }
 }
 
@@ -50,11 +52,6 @@ std::string shortName(std::string const& n) {
     auto r = s == std::string::npos ? n : n.substr(s + 1);
     if (auto b = r.find('['); b != std::string::npos) r = r.substr(0, b);
     return r;
-}
-
-ImFont* bigFont() {
-    auto& fonts = ImGui::GetIO().Fonts->Fonts;
-    return fonts.Size > 1 ? fonts[1] : fonts[0];
 }
 
 // Bedrock yaw: 0 faces south (+Z), 90 faces west (-X).
@@ -127,7 +124,7 @@ void drawWaypointIcon(ImDrawList* dl, ImVec2 c, float size, std::uint32_t color,
 }
 
 void labelBox(ImDrawList* dl, ImVec2 p, ImU32 col, char const* text, float fontSize = 0) {
-    float const fs  = fontSize > 0 ? fontSize : std::round(mc::fontSize() * 0.85f);
+    float const fs  = mc::fitSize(text, ImGui::GetIO().DisplaySize.x * 0.95f, fontSize > 0 ? fontSize : std::round(mc::fontSize() * 0.85f));
     ImVec2 const ts = mc::textSize(text, fs);
     float const pad = std::max(1.0f, std::round(mc::u()));
     p.x             = std::round(p.x - ts.x * 0.5f);
@@ -275,7 +272,7 @@ void MapUi::handleKey(int key) {
         mSettings.caveMode = (mSettings.caveMode + 1) % 3;
         mLayerOffset       = 0;
         mSettings.save();
-        toast(mSettings.caveMode == 0 ? "洞窟モード: オフ" : mSettings.caveMode == 1 ? "洞窟モード: 自動" : "洞窟モード: オン");
+        toast(mSettings.caveMode == 0 ? tr(Str::CaveOffMsg) : mSettings.caveMode == 1 ? tr(Str::CaveAutoMsg) : tr(Str::CaveOnMsg));
         break;
     case VK_PRIOR:
         if (onMapOnly && mSettings.caveMode != 0) ++mLayerOffset;
@@ -337,7 +334,7 @@ void MapUi::toast(std::string text) {
 void MapUi::teleport(int dim, double x, double y, double z) {
     auto& c = AtlasClient::instance();
     if (!(c.features() & proto::FeatureTeleport)) {
-        toast("このサーバーではテレポートできません");
+        toast(tr(Str::NoTeleport));
         return;
     }
     c.requestTeleport(dim, static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
@@ -375,6 +372,7 @@ void MapUi::openEditorFor(WpView const& v) {
 // ---------------------------------------------------------------- frame ----
 
 void MapUi::frame() {
+    setLanguage(mSettings.language != Lang::Unknown ? mSettings.language : mGameLang.load());
     syncWorld();
     mc::beginFrame(mSettings.guiScale);
     g_wpStyle = mSettings.waypointStyle;
@@ -421,13 +419,13 @@ void MapUi::frame() {
     }
     if (mNewAtSelf.exchange(false) && self.valid)
         openEditorNew(static_cast<int>(std::floor(self.x)), static_cast<int>(std::floor(self.y)), static_cast<int>(std::floor(self.z)), self.dim);
-    for (auto& n : client.takeNotices()) toast(n);
+    for (auto& n : client.takeNotices()) toast(localizeNotice(n, language()));
     if (auto death = client.takeDeath(); death && mSettings.deathpoints && mWaypoints.loaded()) {
         auto& items = mWaypoints.items();
         items.erase(std::remove_if(items.begin(), items.end(), [](Waypoint const& w) { return w.death; }), items.end());
-        mWaypoints.add({"死亡地点", static_cast<int>(std::floor(death->x)), static_cast<int>(std::floor(death->y)),
+        mWaypoints.add({tr(Str::DeathpointName), static_cast<int>(std::floor(death->x)), static_cast<int>(std::floor(death->y)),
                         static_cast<int>(std::floor(death->z)), death->dim, 0x9E9E9E, true, "×", true});
-        toast("死亡地点を記録しました");
+        toast(tr(Str::DeathpointSaved));
     }
     if (auto r = mExport.takeResult(); !r.empty()) toast(r);
     if (self.valid) {
@@ -446,7 +444,7 @@ void MapUi::frame() {
         });
         if (it != items.end()) {
             mWaypoints.remove(static_cast<std::size_t>(it - items.begin()));
-            toast("一時ウェイポイントに着きました");
+            toast(tr(Str::TempReached));
         }
     }
     syncFaces();
@@ -770,9 +768,9 @@ void MapUi::drawWorldMap() {
             dl->AddCircleFilled(p, s * 0.62f, IM_COL32(0, 0, 0, 160));
             icon::draw(dl, icon::Kind::Camera, p, s * 0.8f, IM_COL32(255, 220, 90, 255));
         }
-        char sz[96];
-        if (mReplayCam) std::snprintf(sz, sizeof(sz), "カメラ 半径 %d：%d × %d チャンク（%d × %d ブロック）", mCamR, cw, ch, cw * 16, ch * 16);
-        else std::snprintf(sz, sizeof(sz), "%d × %d チャンク（%d × %d ブロック）", cw, ch, cw * 16, ch * 16);
+        char sz[160];
+        if (mReplayCam) std::snprintf(sz, sizeof(sz), tr(Str::CamSize), mCamR, cw, ch, cw * 16, ch * 16);
+        else std::snprintf(sz, sizeof(sz), tr(Str::AreaSize), cw, ch, cw * 16, ch * 16);
         labelBox(dl, {(p0.x + p1.x) * 0.5f, p1.y + 6}, IM_COL32_WHITE, sz);
     }
 
@@ -792,11 +790,13 @@ void MapUi::drawWorldMap() {
         if (hoveredWp) {
             ImVec2 p = toScreen(hoveredWp->w.x + 0.5, hoveredWp->w.z + 0.5);
             p.y -= waypointTip(wpSize);
-            char   label[200];
+            char   label[256];
             if (self.valid && self.dim == hoveredWp->w.dim) {
                 double dx = hoveredWp->w.x + 0.5 - self.x, dz = hoveredWp->w.z + 0.5 - self.z, dy = hoveredWp->w.y - self.y;
+                char by[96] = "";
+                if (hoveredWp->shared) std::snprintf(by, sizeof(by), tr(Str::SharedBy), hoveredWp->owner.c_str());
                 std::snprintf(label, sizeof(label), "%s (%.0fm)%s%s", hoveredWp->w.name.c_str(), std::sqrt(dx * dx + dy * dy + dz * dz),
-                              hoveredWp->shared ? "  共有: " : "", hoveredWp->shared ? hoveredWp->owner.c_str() : "");
+                              hoveredWp->shared ? "  " : "", by);
             } else {
                 std::snprintf(label, sizeof(label), "%s", hoveredWp->w.name.c_str());
             }
@@ -968,7 +968,7 @@ void MapUi::drawWorldMap() {
             std::snprintf(head, sizeof(head), "%s", mCtxPlayer->name.c_str());
             headCol = 0x2E6B3A;
         } else if (mCtxTarget == Target::Replay) {
-            std::snprintf(head, sizeof(head), "Beous 録画: %s", mCtxReplay.c_str());
+            std::snprintf(head, sizeof(head), tr(Str::BeousHead), mCtxReplay.c_str());
             headCol = 0x8A2A26;
         } else {
             std::snprintf(head, sizeof(head), "X: %d  Y: %d  Z: %d", static_cast<int>(mCtxX), mCtxY, static_cast<int>(mCtxZ));
@@ -977,23 +977,23 @@ void MapUi::drawWorldMap() {
         if (mc::beginMenu("##atlas_ctx", head, headCol)) {
             if (mCtxTarget == Target::Waypoint && mCtxWaypoint) {
                 auto const& v = *mCtxWaypoint;
-                if (mc::menuItem("編集")) openEditorFor(v);
-                if (mc::menuItem("テレポート", canTp)) teleport(v.w.dim, v.w.x + 0.5, v.w.y, v.w.z + 0.5);
-                if (!v.shared && mc::menuItem("サーバーの全員と共有", (client.features() & proto::FeatureSharedWaypoints) != 0 && !v.w.temporary)) {
+                if (mc::menuItem(tr(Str::Edit))) openEditorFor(v);
+                if (mc::menuItem(tr(Str::Teleport), canTp)) teleport(v.w.dim, v.w.x + 0.5, v.w.y, v.w.z + 0.5);
+                if (!v.shared && mc::menuItem(tr(Str::ShareWithServer), (client.features() & proto::FeatureSharedWaypoints) != 0 && !v.w.temporary)) {
                     proto::SharedWaypoint sw{0, {}, v.w.name, v.w.initials, static_cast<std::uint8_t>(v.w.dim), v.w.x, v.w.y, v.w.z, v.w.color};
                     client.putShared(sw);
                     mWaypoints.remove(v.index);
                 }
-                if (v.shared && mc::menuItem("自分だけのウェイポイントにする")) {
+                if (v.shared && mc::menuItem(tr(Str::MakePrivate))) {
                     mWaypoints.add(v.w);
                     client.deleteShared(v.sharedId);
                 }
-                if (mc::menuItem(v.w.visible ? "隠す" : "表示する", !v.shared)) {
+                if (mc::menuItem(v.w.visible ? tr(Str::Hide) : tr(Str::Show), !v.shared)) {
                     mWaypoints.items()[v.index].visible = !v.w.visible;
                     mWaypoints.save();
                 }
-                if (mc::menuItem("チャットで共有", client.link() == Link::Connected)) client.shareLocation(v.w.dim, v.w.x, v.w.y, v.w.z, v.w.name);
-                if (mc::menuItem("ここを中心にする")) {
+                if (mc::menuItem(tr(Str::ShareInChat), client.link() == Link::Connected)) client.shareLocation(v.w.dim, v.w.x, v.w.y, v.w.z, v.w.name);
+                if (mc::menuItem(tr(Str::CenterHere))) {
                     mView.dim        = v.w.dim;
                     mView.cx         = v.w.x + 0.5;
                     mView.cz         = v.w.z + 0.5;
@@ -1001,49 +1001,49 @@ void MapUi::drawWorldMap() {
                 }
                 mc::menuSeparator();
                 if (!mDeleteArmed) {
-                    if (mc::menuItem("削除", true, true)) mDeleteArmed = true;
-                } else if (mc::menuItem("もう一度押すと削除")) {
+                    if (mc::menuItem(tr(Str::Delete), true, true)) mDeleteArmed = true;
+                } else if (mc::menuItem(tr(Str::DeleteAgain))) {
                     if (v.shared) client.deleteShared(v.sharedId);
                     else mWaypoints.remove(v.index);
                     mMenuSelected = -1;
                 }
             } else if (mCtxTarget == Target::Player && mCtxPlayer) {
                 auto const& pl = *mCtxPlayer;
-                if (mc::menuItem("このプレイヤーの所へテレポート", canTp)) teleport(pl.dim, pl.x, pl.y, pl.z);
-                if (mc::menuItem("ここを中心にする")) {
+                if (mc::menuItem(tr(Str::TeleportToPlayer), canTp)) teleport(pl.dim, pl.x, pl.y, pl.z);
+                if (mc::menuItem(tr(Str::CenterHere))) {
                     mView.cx         = pl.x;
                     mView.cz         = pl.z;
                     mView.followSelf = false;
                 }
             } else if (mCtxTarget == Target::Replay) {
-                if (mc::menuItem("録画を止めて保存")) client.stopReplay(mCtxReplay);
+                if (mc::menuItem(tr(Str::StopRecording))) client.stopReplay(mCtxReplay);
             } else {
-                if (mc::menuItem("ウェイポイントを作成")) openEditorNew(static_cast<int>(mCtxX), mCtxY, static_cast<int>(mCtxZ), mView.dim);
-                if (mc::menuItem("一時ウェイポイント（着いたら消える）", mWaypoints.loaded())) {
+                if (mc::menuItem(tr(Str::CreateWaypoint))) openEditorNew(static_cast<int>(mCtxX), mCtxY, static_cast<int>(mCtxZ), mView.dim);
+                if (mc::menuItem(tr(Str::CreateTemp), mWaypoints.loaded())) {
                     auto& items = mWaypoints.items();
                     items.erase(std::remove_if(items.begin(), items.end(), [](Waypoint const& w) { return w.temporary; }), items.end());
-                    mWaypoints.add({"一時ウェイポイント", static_cast<int>(mCtxX), mCtxY, static_cast<int>(mCtxZ), mView.dim, 0xFFD54F, true, "!", false, true});
+                    mWaypoints.add({tr(Str::TempWaypointName), static_cast<int>(mCtxX), mCtxY, static_cast<int>(mCtxZ), mView.dim, 0xFFD54F, true, "!", false, true});
                 }
-                if (mc::menuItem("ここにテレポート", canTp)) teleport(mView.dim, mCtxX + 0.5, mCtxY, mCtxZ + 0.5);
-                if (mc::menuItem("チャットで場所を共有", client.link() == Link::Connected))
+                if (mc::menuItem(tr(Str::TeleportHere), canTp)) teleport(mView.dim, mCtxX + 0.5, mCtxY, mCtxZ + 0.5);
+                if (mc::menuItem(tr(Str::SharePlace), client.link() == Link::Connected))
                     client.shareLocation(mView.dim, static_cast<int>(mCtxX), mCtxY, static_cast<int>(mCtxZ), {});
-                if (mc::menuItem("座標をコピー")) {
+                if (mc::menuItem(tr(Str::CopyCoords))) {
                     char c[64];
                     std::snprintf(c, sizeof(c), "%d %d %d", static_cast<int>(mCtxX), mCtxY, static_cast<int>(mCtxZ));
                     ImGui::SetClipboardText(c);
-                    toast("座標をコピーしました");
+                    toast(tr(Str::CoordsCopied));
                 }
-                if (mc::menuItem("ここを中心にする")) {
+                if (mc::menuItem(tr(Str::CenterHere))) {
                     mView.cx         = mCtxX + 0.5;
                     mView.cz         = mCtxZ + 0.5;
                     mView.followSelf = false;
                 }
                 if (client.features() & proto::FeatureReplay) {
                     mc::menuSeparator();
-                    if (mc::menuItem("Beous: 範囲を選んで録画（grid）")) {
+                    if (mc::menuItem(tr(Str::BeousPickArea))) {
                         mReplaySelect = true, mReplayCam = false, mHasSel = false;
                     }
-                    if (mc::menuItem("Beous: ここにカメラを置いて録画（cam）", (client.features() & proto::FeatureReplayCam) != 0)) {
+                    if (mc::menuItem(tr(Str::BeousPlaceCam), (client.features() & proto::FeatureReplayCam) != 0)) {
                         mReplaySelect = mReplayCam = mHasSel = true;
                         mCamCX = floorDiv(static_cast<int>(mCtxX), 16), mCamCZ = floorDiv(static_cast<int>(mCtxZ), 16);
                     }
@@ -1075,17 +1075,17 @@ void MapUi::drawWorldMap() {
             }
         }
         if (mReplaySelect) {
-            char const* t  = mReplayCam ? (mHasSel ? "カメラをドラッグで移動、四角の辺をドラッグで半径を変更（Enter で次へ / Esc で中止）"
-                                                   : "クリックした所に Beous のカメラを置きます（Esc で中止）")
-                             : mHasSel ? "辺や角をドラッグしてチャンク単位で調整、中をドラッグで移動（Enter で次へ / Esc で中止）"
-                                       : "ドラッグして Beous で録画する範囲を選んでください（Esc で中止）";
+            char const* t  = mReplayCam ? (mHasSel ? tr(Str::PickCamAdjust)
+                                                   : tr(Str::PickCamPlace))
+                             : mHasSel ? tr(Str::PickAreaAdjust)
+                                       : tr(Str::PickAreaDraw);
             ImVec2      tt = ImGui::CalcTextSize(t);
             labelBox(dl, {ds.x * 0.5f, y + 6}, IM_COL32(255, 220, 90, 255), t);
             y += tt.y + 10;
         }
         if (mExport.running()) {
-            char t[64];
-            std::snprintf(t, sizeof(t), "PNG に書き出し中... %.0f%%", mExport.progress() * 100);
+            char t[96];
+            std::snprintf(t, sizeof(t), tr(Str::Exporting), mExport.progress() * 100);
             labelBox(dl, {ds.x * 0.5f, y + 6}, IM_COL32_WHITE, t);
             y += 24;
         }
@@ -1094,7 +1094,7 @@ void MapUi::drawWorldMap() {
 
     // ---- buttons: settings top left, map buttons down the right edge (Xaero's places) ----
     // the same thin line icons as the bottom left, mirrored down the right edge
-    if (iconButton("##gear", icon::Kind::Gear, {B * 0.9f, B * 0.9f}, B, "設定", true, false, true)) mSettingsOpen = true;
+    if (iconButton("##gear", icon::Kind::Gear, {B * 0.9f, B * 0.9f}, B, tr(Str::Settings), true, false, true)) mSettingsOpen = true;
     if (mSettings.compassStyle != 5) {
         float const cs   = mSettings.compassStyle == 0 || mSettings.compassStyle == 4 ? ipx + 1.5f : ipx + 1;
         bool const  rose = mSettings.compassStyle == 0;
@@ -1108,35 +1108,35 @@ void MapUi::drawWorldMap() {
             gy -= B * 1.4f;
             return r;
         };
-        if (rb("##wp", icon::Kind::Waypoints, mMenuOpen ? "ウェイポイント一覧を閉じる（U）" : "ウェイポイント一覧（U）", true, mMenuOpen)) mMenuOpen = !mMenuOpen;
-        if (rb("##players", icon::Kind::Players, mSettings.showPlayers ? "プレイヤーを表示中（クリックで隠す）" : "プレイヤーを隠しています（クリックで表示）", true,
+        if (rb("##wp", icon::Kind::Waypoints, mMenuOpen ? tr(Str::ListClose) : tr(Str::ListOpen), true, mMenuOpen)) mMenuOpen = !mMenuOpen;
+        if (rb("##players", icon::Kind::Players, mSettings.showPlayers ? tr(Str::PlayersShown) : tr(Str::PlayersHidden), true,
                mSettings.showPlayers)) {
             mSettings.showPlayers = !mSettings.showPlayers;
             mSettings.save();
         }
-        if (rb("##replay", icon::Kind::Camera, (feat & proto::FeatureReplay) ? "Beous: 地図から録画（範囲 / カメラ）" : "Beous がサーバーに入っていません",
+        if (rb("##replay", icon::Kind::Camera, (feat & proto::FeatureReplay) ? tr(Str::BeousButton) : tr(Str::BeousMissing),
                (feat & proto::FeatureReplay) != 0, mReplaySelect)) {
             if (mReplaySelect) cancelReplaySelect();
             else mReplaySelect = true, mHasSel = false, mReplayCam = false;
         }
-        if (rb("##grid", icon::Kind::Grid, "チャンクグリッド（G）", true, mSettings.chunkGrid)) {
+        if (rb("##grid", icon::Kind::Grid, tr(Str::ChunkGridKey), true, mSettings.chunkGrid)) {
             mSettings.chunkGrid = !mSettings.chunkGrid;
             mSettings.save();
         }
-        if (rb("##export", icon::Kind::Export, "このディメンションの地図を PNG に書き出す", !mExport.running() && client.store())) {
+        if (rb("##export", icon::Kind::Export, tr(Str::ExportButton), !mExport.running() && client.store())) {
             auto file = mDataRoot / "export" / (mWorld + "-" + std::to_string(mView.dim) + "-" + timestamp() + ".png");
             mExport.start(client.store(), mView.dim, file, {mSettings.slopes, mSettings.waterOpacity, mSettings.depthShading, mSettings.biomeBlend});
         }
-        if (rb("##help", icon::Kind::Controls, "操作方法")) mHelpOpen = true;
-        if (rb("##zout", icon::Kind::ZoomOut, "ズームアウト（- / ホイール）")) mView.scale = std::clamp(mView.scale / 1.25f, kMinScale, kMaxScale);
-        if (rb("##zin", icon::Kind::ZoomIn, "ズームイン（+ / ホイール）")) mView.scale = std::clamp(mView.scale * 1.25f, kMinScale, kMaxScale);
+        if (rb("##help", icon::Kind::Controls, tr(Str::Controls))) mHelpOpen = true;
+        if (rb("##zout", icon::Kind::ZoomOut, tr(Str::ZoomOut))) mView.scale = std::clamp(mView.scale / 1.25f, kMinScale, kMaxScale);
+        if (rb("##zin", icon::Kind::ZoomIn, tr(Str::ZoomIn))) mView.scale = std::clamp(mView.scale * 1.25f, kMinScale, kMaxScale);
     }
 
     // bottom left: WorldAtlas' line icons (kept), plus "go to coordinates" above them
     float const step = B * 1.4f;
     float const lx   = B * 0.9f;
     float       ly   = ds.y - B * 0.9f - step * 3;
-    if (iconButton("##goto", icon::Kind::Goto, {lx, ly}, B, "座標へ移動", true, mGotoOpen, true)) {
+    if (iconButton("##goto", icon::Kind::Goto, {lx, ly}, B, tr(Str::Goto), true, mGotoOpen, true)) {
         mGotoOpen  = !mGotoOpen;
         log(mGotoOpen ? "goto field opened" : "goto field closed");
         mGotoFocus = mGotoOpen;
@@ -1145,7 +1145,7 @@ void MapUi::drawWorldMap() {
     if (mGotoOpen) {
         float const u  = mc::u();
         ImVec2      at{std::round(lx + B * 0.7f), std::round(ly - 8 * u)};
-        bool        go = mc::textField("##gotofield", mGotoBuf, sizeof(mGotoBuf), at, {std::round(110 * u), std::round(16 * u)}, "X Z  または  X Y Z", mGotoFocus);
+        bool        go = mc::textField("##gotofield", mGotoBuf, sizeof(mGotoBuf), at, {std::round(110 * u), std::round(16 * u)}, tr(Str::GotoHint), mGotoFocus);
         mGotoFocus     = false;
         if (go) {
             std::vector<long> nums;
@@ -1166,13 +1166,13 @@ void MapUi::drawWorldMap() {
                 mView.followSelf = false;
                 mGotoOpen        = false;
             } else {
-                toast("座標は「X Z」か「X Y Z」で入力してください");
+                toast(tr(Str::GotoFormat));
             }
         }
     }
     ly += step;
-    if (iconButton("##dim", icon::Kind::Dimension, {lx, ly}, B, "表示するディメンション", true, false, true)) mc::openMenu("##atlas_dims");
-    if (mc::beginMenu("##atlas_dims", "ディメンション")) {
+    if (iconButton("##dim", icon::Kind::Dimension, {lx, ly}, B, tr(Str::DimensionButton), true, false, true)) mc::openMenu("##atlas_dims");
+    if (mc::beginMenu("##atlas_dims", tr(Str::Dimension))) {
         for (int d = 0; d <= 2; ++d) {
             std::string item = std::string(mView.dim == d ? "> " : "") + dimName(d);
             if (mc::menuItem(item.c_str())) {
@@ -1185,32 +1185,32 @@ void MapUi::drawWorldMap() {
     }
     ly += step;
     {
-        static char const* const kModes[] = {"洞窟モード: オフ（C）", "洞窟モード: 自動（屋根の下で切り替え）（C）", "洞窟モード: オン（C、PageUp/PageDown で高さ）"};
-        if (iconButton("##cave", icon::Kind::Cave, {lx, ly}, B, kModes[mSettings.caveMode], true, layer != proto::kSurface, true)) handleKey('C');
+        char const* const modes[] = {tr(Str::CaveOffTip), tr(Str::CaveAutoTip), tr(Str::CaveOnTip)};
+        if (iconButton("##cave", icon::Kind::Cave, {lx, ly}, B, modes[mSettings.caveMode], true, layer != proto::kSurface, true)) handleKey('C');
     }
     ly += step;
-    if (iconButton("##menu", icon::Kind::Menu, {lx, ly}, B, "地図の情報", true, false, true)) mc::openMenu("##atlas_info");
+    if (iconButton("##menu", icon::Kind::Menu, {lx, ly}, B, tr(Str::MapInfo), true, false, true)) mc::openMenu("##atlas_info");
     {
-        char srv[160];
+        char srv[256];
         switch (client.link()) {
         case Link::Connected: std::snprintf(srv, sizeof(srv), "%s", client.serverName().c_str()); break;
-        case Link::Waiting: std::snprintf(srv, sizeof(srv), "サーバーに接続中..."); break;
-        default: std::snprintf(srv, sizeof(srv), "%s", client.isLocal() ? "自分で作った地図（WorldAtlas のないサーバー）" : "WorldAtlas のないサーバー"); break;
+        case Link::Waiting: std::snprintf(srv, sizeof(srv), "%s", tr(Str::Connecting)); break;
+        default: std::snprintf(srv, sizeof(srv), "%s", client.isLocal() ? tr(Str::LocalServer) : tr(Str::NoServer)); break;
         }
         if (mc::beginMenu("##atlas_info", srv)) {
             char line[160];
-            std::snprintf(line, sizeof(line), "%s: %s %zu 領域", dimName(mView.dim), client.isLocal() ? "自分の地図" : "サーバー地図", client.serverRegionCount(mView.dim));
+            std::snprintf(line, sizeof(line), tr(Str::RegionCount), dimName(mView.dim), client.isLocal() ? tr(Str::MapOwn) : tr(Str::MapServer), client.serverRegionCount(mView.dim));
             mc::menuItem(line, false);
-            std::snprintf(line, sizeof(line), "共有ウェイポイント: %zu", client.sharedWaypoints().size());
+            std::snprintf(line, sizeof(line), tr(Str::SharedCount), client.sharedWaypoints().size());
             mc::menuItem(line, false);
             if (feat & proto::FeatureReplay) {
-                std::snprintf(line, sizeof(line), "Beous 録画中: %zu", client.replayAreas().size());
+                std::snprintf(line, sizeof(line), tr(Str::RecordingCount), client.replayAreas().size());
                 mc::menuItem(line, false);
             }
             mc::menuSeparator();
-            if (mc::menuItem("設定")) mSettingsOpen = true;
-            if (mc::menuItem("ウェイポイント一覧")) mMenuOpen = true;
-            if (mc::menuItem("操作方法")) mHelpOpen = true;
+            if (mc::menuItem(tr(Str::Settings))) mSettingsOpen = true;
+            if (mc::menuItem(tr(Str::WaypointList))) mMenuOpen = true;
+            if (mc::menuItem(tr(Str::Controls))) mHelpOpen = true;
             mc::endMenu();
         }
     }
@@ -1224,13 +1224,13 @@ void MapUi::drawWorldMap() {
         float const total = wk * 2 + sp + (mReplayCam ? sp * 2 + wr * 2 + wl : 0) + sp * 3 + wn + wc;
         float       x     = std::round(ds.x * 0.5f - total * 0.5f);
         dl->AddRectFilled({x - sp, y - sp}, {x + total + sp, y + bh + sp}, IM_COL32(0, 0, 0, 120));
-        if (mc::button("##selgrid", mReplayCam ? "範囲（grid）" : "> 範囲（grid）", {x, y}, {wk, bh}, true, "範囲をカメラ数台で分けて録画") && mReplayCam) {
+        if (mc::button("##selgrid", (std::string(mReplayCam ? "" : "> ") + tr(Str::GridMode)).c_str(), {x, y}, {wk, bh}, true, tr(Str::GridModeTip)) && mReplayCam) {
             if (mHasSel) mSelC[0] = mCamCX - mCamR, mSelC[1] = mCamCZ - mCamR, mSelC[2] = mCamCX + mCamR, mSelC[3] = mCamCZ + mCamR;
             mReplayCam = false;
         }
         x += wk + sp;
-        if (mc::button("##selcam", mReplayCam ? "> カメラ（cam）" : "カメラ（cam）", {x, y}, {wk, bh}, camOk,
-                       camOk ? "カメラ 1 台を置いて、その周りの四角を録画" : "サーバーの WorldAtlas が古く、カメラは置けません")
+        if (mc::button("##selcam", (std::string(mReplayCam ? "> " : "") + tr(Str::CamMode)).c_str(), {x, y}, {wk, bh}, camOk,
+                       camOk ? tr(Str::CamModeTip) : tr(Str::CamModeOld))
             && !mReplayCam) {
             if (mHasSel) {
                 mCamCX = floorDiv(mSelC[0] + mSelC[2], 2), mCamCZ = floorDiv(mSelC[1] + mSelC[3], 2);
@@ -1243,26 +1243,25 @@ void MapUi::drawWorldMap() {
             x += sp;
             if (mc::button("##camr-", "-", {x, y}, {wr, bh}, mCamR > 2)) --mCamR;
             x += wr;
-            char r[32];
-            std::snprintf(r, sizeof(r), "半径 %d", mCamR);
+            char r[48];
+            std::snprintf(r, sizeof(r), tr(Str::Radius), mCamR);
             mc::text(dl, {x + wl * 0.5f, y + (bh - mc::fontSize()) * 0.5f}, IM_COL32_WHITE, r, true);
             x += wl;
             if (mc::button("##camr+", "+", {x, y}, {wr, bh}, mCamR < 64)) ++mCamR;
             x += wr + sp;
         }
         x += sp * 2;
-        if (mc::button("##selnext", "録画の設定へ", {x, y}, {wn, bh}, mHasSel, "Enter")) openReplayDialog();
+        if (mc::button("##selnext", tr(Str::ToRecordScreen), {x, y}, {wn, bh}, mHasSel, "Enter")) openReplayDialog();
         x += wn + sp;
-        if (mc::button("##selcancel", "中止", {x, y}, {wc, bh}, true, "Esc")) cancelReplaySelect();
+        if (mc::button("##selcancel", tr(Str::Abort), {x, y}, {wc, bh}, true, "Esc")) cancelReplaySelect();
     }
 
     // bottom centre: zoom
     {
-        char z[64];
-        if (layer != proto::kSurface) std::snprintf(z, sizeof(z), "%.3gx   洞窟 Y%d 以下", mView.scale, proto::caveTop(layer));
-        else std::snprintf(z, sizeof(z), "%.3gx", mView.scale);
-        if (!mSettings.showZoom && layer == proto::kSurface) z[0] = 0;
-        else if (!mSettings.showZoom) std::snprintf(z, sizeof(z), "洞窟 Y%d 以下", proto::caveTop(layer));
+        char z[96];
+        z[0] = 0;
+        if (mSettings.showZoom) std::snprintf(z, sizeof(z), layer != proto::kSurface ? "%.3gx   " : "%.3gx", mView.scale);
+        if (auto const n = std::strlen(z); layer != proto::kSurface) std::snprintf(z + n, sizeof(z) - n, tr(Str::CaveBelow), proto::caveTop(layer));
         float const fs = mc::fontSize();
         if (z[0]) mc::text(dl, {ds.x * 0.5f, ds.y - fs - std::round(6 * mc::u())}, IM_COL32_WHITE, z, true, fs);
     }
@@ -1591,16 +1590,16 @@ void MapUi::drawWaypointMenu() {
     dl->AddRectFilled({x0, 0}, {x1, ds.y}, IM_COL32(0, 0, 0, 160));
     float y = std::round(5 * g);
     if (!mWaypoints.loaded()) {
-        mc::text(dl, {(x0 + x1) * 0.5f, y}, IM_COL32_WHITE, "ウェイポイント", true);
-        mc::text(dl, {(x0 + x1) * 0.5f, y + 14 * g}, IM_COL32(160, 160, 160, 255), "WorldAtlas 対応サーバーで使えます", true);
+        mc::text(dl, {(x0 + x1) * 0.5f, y}, IM_COL32_WHITE, tr(Str::Waypoints), true);
+        mc::text(dl, {(x0 + x1) * 0.5f, y + 14 * g}, IM_COL32(160, 160, 160, 255), tr(Str::ListNeedsServer), true, mc::fitSize(tr(Str::ListNeedsServer), w - 8 * g));
         return;
     }
     auto views = waypointViews();
     char head[64];
-    std::snprintf(head, sizeof(head), "ウェイポイント（%zu）", views.size());
+    std::snprintf(head, sizeof(head), tr(Str::WaypointCount), views.size());
     mc::text(dl, {(x0 + x1) * 0.5f, y}, IM_COL32_WHITE, head, true);
     y += std::round(13 * g);
-    mc::textField("##wpfilter", mMenuFilter, sizeof(mMenuFilter), {x0 + 4 * g, y}, {w - 8 * g, std::round(16 * g)}, "名前で絞り込み");
+    mc::textField("##wpfilter", mMenuFilter, sizeof(mMenuFilter), {x0 + 4 * g, y}, {w - 8 * g, std::round(16 * g)}, tr(Str::FilterHint));
     y += std::round(20 * g);
 
     std::vector<int> rows;
@@ -1658,16 +1657,18 @@ void MapUi::drawWaypointMenu() {
             ldl->PopClipRect();
             mc::text(ldl, {a.x + rw - dsz.x - 4 * g, ty}, IM_COL32(170, 170, 170, 255), dist, false, fs);
         }
-        if (rows.empty())
-            mc::text(ldl, {o.x + w * 0.5f, o.y + 6 * g}, IM_COL32(160, 160, 160, 255), mMenuFilter[0] ? "見つかりません" : "右クリックか B キーで作成", true);
+        if (rows.empty()) {
+            char const* const t = mMenuFilter[0] ? tr(Str::NothingFound) : tr(Str::ListEmpty);
+            mc::text(ldl, {o.x + w * 0.5f, o.y + 6 * g}, IM_COL32(160, 160, 160, 255), t, true, mc::fitSize(t, w - 8 * g));
+        }
         mc::endList(static_cast<float>(rows.size()) * rowH);
     }
     float const bw = std::floor((w - 12 * g) / 2);
     float const by = ds.y - footer + 2 * g;
-    if (mc::button("##wpnew", "新規作成", {x0 + 4 * g, by}, {bw, G}, self.valid, "現在地にウェイポイントを作成（B）"))
+    if (mc::button("##wpnew", tr(Str::New), {x0 + 4 * g, by}, {bw, G}, self.valid, tr(Str::NewTip)))
         openEditorNew(static_cast<int>(std::floor(self.x)), static_cast<int>(std::floor(self.y)), static_cast<int>(std::floor(self.z)), self.dim);
     bool anyHidden = std::any_of(mWaypoints.items().begin(), mWaypoints.items().end(), [](Waypoint const& wp) { return !wp.visible; });
-    if (mc::button("##wpall", anyHidden ? "すべて表示" : "すべて隠す", {x0 + 8 * g + bw, by}, {bw, G}, !mWaypoints.items().empty())) {
+    if (mc::button("##wpall", anyHidden ? tr(Str::ShowAll) : tr(Str::HideAll), {x0 + 8 * g + bw, by}, {bw, G}, !mWaypoints.items().empty())) {
         for (auto& wp : mWaypoints.items()) wp.visible = anyHidden;
         mWaypoints.save();
     }
@@ -1679,21 +1680,21 @@ void MapUi::drawEditor() {
     float const  g       = mc::u();
     bool const   editing = mEditor.index >= 0 || mEditor.sharedId != 0;
     mc::beginScreen("##atlas_edit");
-    mc::title(editing ? "ウェイポイントを編集" : "ウェイポイントを作成");
+    mc::title(editing ? tr(Str::EditWaypoint) : tr(Str::CreateWaypoint));
     float const W = std::round(200 * g), x0 = std::round(ds.x * 0.5f - W * 0.5f);
     float const fh = std::round(20 * g), lh = std::round(11 * g), gap = std::round(6 * g), sp = std::round(4 * g);
     float const total = (lh + fh + gap) * 3 + (fh + gap) * 2 + gap + fh;
     float       y     = std::max(std::round(32 * g), std::round((ds.y - total) * 0.5f));
     bool        enter = false;
 
-    mc::label("名前", {x0, y});
+    mc::label(tr(Str::Name), {x0, y});
     y += lh;
-    enter |= mc::textField("##name", mEditor.name, sizeof(mEditor.name), {x0, y}, {W, fh}, "ウェイポイントの名前", mEditorFocus);
+    enter |= mc::textField("##name", mEditor.name, sizeof(mEditor.name), {x0, y}, {W, fh}, tr(Str::NameHint), mEditorFocus);
     mEditorFocus = false;
     y += fh + gap;
 
     float const iw = std::round(56 * g), cw = std::floor((W - iw - sp * 3) / 3);
-    mc::label("頭文字", {x0, y});
+    mc::label(tr(Str::Initials), {x0, y});
     mc::label("X", {x0 + iw + sp, y});
     mc::label("Y", {x0 + iw + sp * 2 + cw, y});
     mc::label("Z", {x0 + iw + sp * 3 + cw * 2, y});
@@ -1704,7 +1705,7 @@ void MapUi::drawEditor() {
     mc::intField("##z", mEditor.z, {x0 + iw + sp * 3 + cw * 2, y}, {cw, fh});
     y += fh + gap;
 
-    mc::label("色", {x0, y});
+    mc::label(tr(Str::Color), {x0, y});
     y += lh;
     {
         int const   n  = static_cast<int>(std::size(kWaypointColors));
@@ -1718,22 +1719,22 @@ void MapUi::drawEditor() {
         y += sz + gap;
     }
 
-    static char const* const kDims[] = {"オーバーワールド", "ネザー", "ジ・エンド"};
-    mc::cycle("##dim", "ディメンション", mEditor.dim, kDims, {x0, y}, {W, fh});
+    char const* const dims[] = {tr(Str::Overworld), tr(Str::Nether), tr(Str::TheEnd)};
+    mc::cycle("##dim", tr(Str::Dimension), mEditor.dim, dims, {x0, y}, {W, fh});
     y += fh + gap;
     if (client.features() & proto::FeatureSharedWaypoints) {
-        static char const* const kShare[] = {"自分だけ", "サーバーの全員"};
+        char const* const share[] = {tr(Str::OnlyMe), tr(Str::EveryoneHere)};
         int v = mEditor.shared ? 1 : 0;
-        mc::cycle("##share", "見える人", v, kShare, {x0, y}, {W, fh}, "「サーバーの全員」にすると、ほかのプレイヤーの地図にも出ます");
+        mc::cycle("##share", tr(Str::VisibleTo), v, share, {x0, y}, {W, fh}, tr(Str::VisibleToTip));
         mEditor.shared = v != 0;
     } else {
-        mc::button("##share", "見える人: 自分だけ（共有はこのサーバーでは使えません）", {x0, y}, {W, fh}, false);
+        mc::button("##share", tr(Str::VisibleToFixed), {x0, y}, {W, fh}, false);
     }
     y += fh + gap * 2;
 
     float const bw = std::floor((W - sp) / 2);
-    bool ok = mc::button("##ok", "保存", {x0, y}, {bw, fh}, mEditor.name[0] != 0, nullptr, true) || (enter && mEditor.name[0]);
-    if (mc::button("##cancel", "キャンセル", {x0 + bw + sp, y}, {bw, fh})) mEditor.open = false;
+    bool ok = mc::button("##ok", tr(Str::Save), {x0, y}, {bw, fh}, mEditor.name[0] != 0, nullptr, true) || (enter && mEditor.name[0]);
+    if (mc::button("##cancel", tr(Str::Cancel), {x0 + bw + sp, y}, {bw, fh})) mEditor.open = false;
     if (ok) {
         Waypoint w{mEditor.name, mEditor.x, mEditor.y, mEditor.z, mEditor.dim, mEditor.color, true, mEditor.initials, false};
         if (mEditor.shared) {
@@ -1789,7 +1790,7 @@ void MapUi::drawReplayDialog() {
     ImVec2 const ds     = ImGui::GetIO().DisplaySize;
     float const  g      = mc::u();
     mc::beginScreen("##atlas_replay");
-    mc::title("Beous で録画");
+    mc::title(tr(Str::RecordTitle));
     float const W = std::round(220 * g), x0 = std::round(ds.x * 0.5f - W * 0.5f);
     float const fh = std::round(20 * g), lh = std::round(11 * g), gap = std::round(6 * g), sp = std::round(4 * g);
     float       y  = std::max(std::round(36 * g), std::round(ds.y * 0.5f - 90 * g));
@@ -1797,40 +1798,40 @@ void MapUi::drawReplayDialog() {
     int const   cw = (mReplay.x2 - mReplay.x1 + 1) / 16, ch = (mReplay.z2 - mReplay.z1 + 1) / 16;
     char        line[160];
     if (mReplay.cam)
-        std::snprintf(line, sizeof(line), "%s  カメラ (%.0f, %.0f, %.0f)  半径 %d チャンク", dimName(mReplay.dim), std::floor(mReplay.cx),
+        std::snprintf(line, sizeof(line), tr(Str::RecordCam), dimName(mReplay.dim), std::floor(mReplay.cx),
                       std::floor(mReplay.cy), std::floor(mReplay.cz), mReplay.radius);
-    else std::snprintf(line, sizeof(line), "%s  (%d, %d) 〜 (%d, %d)", dimName(mReplay.dim), mReplay.x1, mReplay.z1, mReplay.x2, mReplay.z2);
+    else std::snprintf(line, sizeof(line), tr(Str::RecordArea), dimName(mReplay.dim), mReplay.x1, mReplay.z1, mReplay.x2, mReplay.z2);
     mc::text(dl, {ds.x * 0.5f, y}, IM_COL32_WHITE, line, true);
     y += lh;
-    std::snprintf(line, sizeof(line), "%d × %d チャンク（%d × %d ブロック）", cw, ch, cw * 16, ch * 16);
+    std::snprintf(line, sizeof(line), tr(Str::AreaSize), cw, ch, cw * 16, ch * 16);
     mc::text(dl, {ds.x * 0.5f, y}, IM_COL32(170, 170, 170, 255), line, true);
     y += lh + gap;
-    mc::label("録画名（英数字と _ で 8 文字まで）", {x0, y});
+    mc::label(tr(Str::RecordName), {x0, y});
     y += lh;
     mc::textField("##rname", mReplay.name, sizeof(mReplay.name), {x0, y}, {W, fh}, nullptr, mEditorFocus);
     mEditorFocus = false;
     y += fh + gap;
-    mc::label("タイトル（任意）", {x0, y});
+    mc::label(tr(Str::RecordLabel), {x0, y});
     y += lh;
     bool enter = mc::textField("##rtitle", mReplay.title, sizeof(mReplay.title), {x0, y}, {W, fh});
     y += fh + gap;
     bool const valid = proto::validReplayName(mReplay.name);
     auto       self  = client.self();
-    if (!valid) mc::text(dl, {ds.x * 0.5f, y}, IM_COL32(255, 85, 85, 255), "録画名は英数字と _ で 8 文字まで", true), y += lh;
+    if (!valid) mc::text(dl, {ds.x * 0.5f, y}, IM_COL32(255, 85, 85, 255), tr(Str::NoticeBadName), true), y += lh;
     if (self.valid && self.dim != mReplay.dim)
-        mc::text(dl, {ds.x * 0.5f, y}, IM_COL32(255, 85, 85, 255), "Beous は打った人のディメンションで録画します", true), y += lh;
-    mc::text(dl, {ds.x * 0.5f, y}, IM_COL32(160, 160, 160, 255), mReplay.cam ? "サーバーで /beous cam を実行します" : "サーバーで /beous grid を実行します", true);
+        mc::text(dl, {ds.x * 0.5f, y}, IM_COL32(255, 85, 85, 255), tr(Str::RecordWrongDim), true), y += lh;
+    mc::text(dl, {ds.x * 0.5f, y}, IM_COL32(160, 160, 160, 255), mReplay.cam ? tr(Str::RunsCam) : tr(Str::RunsGrid), true);
     y += lh + gap;
     float const bw = std::floor((W - sp * 2) / 3);
-    if (mc::button("##rstart", "録画開始", {x0, y}, {bw, fh}, valid, nullptr, true) || (enter && valid)) {
+    if (mc::button("##rstart", tr(Str::StartRecording), {x0, y}, {bw, fh}, valid, nullptr, true) || (enter && valid)) {
         proto::ReplayArea a{mReplay.name, mReplay.title, {}, static_cast<std::uint8_t>(mReplay.dim), mReplay.x1, mReplay.z1, mReplay.x2, mReplay.z2};
         if (mReplay.cam) client.startReplayCam(a, {mReplay.name, mReplay.cx, mReplay.cy, mReplay.cz, static_cast<std::uint8_t>(mReplay.radius)});
         else client.startReplay(a);
         mReplay.open = false;
         cancelReplaySelect();
     }
-    if (mc::button("##rback", "範囲を直す", {x0 + bw + sp, y}, {bw, fh})) mReplay.open = false;
-    if (mc::button("##rcancel", "キャンセル", {x0 + (bw + sp) * 2, y}, {W - (bw + sp) * 2, fh})) {
+    if (mc::button("##rback", tr(Str::BackToArea), {x0 + bw + sp, y}, {bw, fh})) mReplay.open = false;
+    if (mc::button("##rcancel", tr(Str::Cancel), {x0 + (bw + sp) * 2, y}, {W - (bw + sp) * 2, fh})) {
         mReplay.open = false;
         cancelReplaySelect();
     }
@@ -1845,7 +1846,7 @@ void MapUi::drawSettings() {
     ImVec2 const ds = ImGui::GetIO().DisplaySize;
     float const  g  = mc::u();
     mc::beginScreen("##atlas_settings");
-    mc::title("WorldAtlas の設定");
+    mc::title(tr(Str::SettingsTitle));
     float const bw = std::round(150 * g), bh = std::round(20 * g), gapX = std::round(10 * g), rowH = std::round(24 * g);
     float const xa = std::round(ds.x * 0.5f - bw - gapX * 0.5f), xb = xa + bw + gapX;
     float const top = std::round(30 * g), bottom = ds.y - std::round(32 * g);
@@ -1868,84 +1869,92 @@ void MapUi::drawSettings() {
             y += std::round(14 * g);
         };
         ImVec2 const sz{bw, bh};
-        static char const* const kSlopes[] = {"オフ", "2D", "3D"};
-        static char const* const kCave[]   = {"オフ", "自動", "オン"};
-        static char const* const kCompass[] = {"羅針盤", "方位磁針", "矢印と N", "×字", "画像", "なし"};
-        static char const* const kWpStyle[] = {"旗（とがり）", "旗（段々）", "四角"};
-        static char const* const kGui[]     = {"自動", "1", "2", "3", "4", "5", "6"};
-        static constexpr std::pair<char const*, std::uint32_t> kArrow[] = {
-            {"赤", 0xE53935}, {"緑", 0x43A047}, {"青", 0x1E88E5}, {"黄", 0xFDD835}, {"紫", 0x8E24AA}, {"白", 0xFFFFFF}, {"黒", 0x202020}};
-        static char const* const kArrowNames[] = {"赤", "緑", "青", "黄", "紫", "白", "黒"};
+        char const* const slopes[] = {tr(Str::Off), "2D", "3D"};
+        char const* const cave[]   = {tr(Str::Off), tr(Str::Auto), tr(Str::On)};
+        char const* const compass[] = {tr(Str::CompassRose), tr(Str::CompassNeedle), tr(Str::CompassArrow), tr(Str::CompassCross), tr(Str::CompassImage), tr(Str::CompassNone)};
+        char const* const wpStyle[] = {tr(Str::StylePennant), tr(Str::StyleStepped), tr(Str::Square)};
+        char const* const gui[]     = {tr(Str::Auto), "1", "2", "3", "4", "5", "6"};
+        static constexpr std::uint32_t kArrow[] = {0xE53935, 0x43A047, 0x1E88E5, 0xFDD835, 0x8E24AA, 0xFFFFFF, 0x202020};
+        char const* const arrowNames[] = {tr(Str::Red), tr(Str::Green), tr(Str::Blue), tr(Str::Yellow), tr(Str::Purple), tr(Str::White), tr(Str::Black)};
 
-        heading("ワールドマップ");
-        c |= mc::cycle("##slopes", "地形の陰影", mSettings.slopes, kSlopes, at(), sz, "3D: 北西から光を当てたように斜面を塗ります");
-        c |= mc::toggle("##depth", "深さで暗くする", mSettings.depthShading, at(), sz);
-        c |= mc::toggle("##blend", "バイオーム色の混色", mSettings.biomeBlend, at(), sz, "草や水の色を周りのバイオームとなめらかにつなぎます");
-        c |= mc::slider("##water", "水の不透明度", mSettings.waterOpacity, 0.3f, 1.0f, "%.2f", at(), sz);
-        c |= mc::cycle("##cave", "洞窟モード", mSettings.caveMode, kCave, at(), sz, "自動: 屋根の下に入ると地下の地図に切り替えます（C キー）");
-        c |= mc::toggle("##grid", "チャンクグリッド", mSettings.chunkGrid, at(), sz);
-        c |= mc::toggle("##coords", "カーソルの座標", mSettings.cursorCoords, at(), sz);
-        c |= mc::toggle("##biome", "バイオーム名", mSettings.showBiome, at(), sz);
-        c |= mc::toggle("##localmap", "サーバーに無くても地図を作る", mSettings.localMap, at(), sz,
-                        "WorldAtlas の入っていないサーバーやワールドでも、読み込んだ場所を自分で地図にします");
-        c |= mc::toggle("##zoom", "ズーム倍率", mSettings.showZoom, at(), sz);
-        c |= mc::toggle("##steps", "足跡", mSettings.footsteps, at(), sz);
+        heading(tr(Str::WorldMap));
+        c |= mc::cycle("##slopes", tr(Str::Slopes), mSettings.slopes, slopes, at(), sz, tr(Str::SlopesTip));
+        c |= mc::toggle("##depth", tr(Str::DepthShading), mSettings.depthShading, at(), sz);
+        c |= mc::toggle("##blend", tr(Str::BiomeBlend), mSettings.biomeBlend, at(), sz, tr(Str::BiomeBlendTip));
+        c |= mc::slider("##water", tr(Str::WaterOpacity), mSettings.waterOpacity, 0.3f, 1.0f, "%.2f", at(), sz);
+        c |= mc::cycle("##cave", tr(Str::CaveMode), mSettings.caveMode, cave, at(), sz, tr(Str::CaveModeTip));
+        c |= mc::toggle("##grid", tr(Str::ChunkGrid), mSettings.chunkGrid, at(), sz);
+        c |= mc::toggle("##coords", tr(Str::CursorCoords), mSettings.cursorCoords, at(), sz);
+        c |= mc::toggle("##biome", tr(Str::BiomeName), mSettings.showBiome, at(), sz);
+        c |= mc::toggle("##localmap", tr(Str::LocalMap), mSettings.localMap, at(), sz,
+                        tr(Str::LocalMapTip));
+        c |= mc::toggle("##zoom", tr(Str::ZoomFactor), mSettings.showZoom, at(), sz);
+        c |= mc::toggle("##steps", tr(Str::Footsteps), mSettings.footsteps, at(), sz);
 
-        heading("地図に出すもの");
-        c |= mc::toggle("##players", "プレイヤー", mSettings.showPlayers, at(), sz);
-        c |= mc::toggle("##faces", "プレイヤーの顔", mSettings.playerFaces, at(), sz);
-        c |= mc::toggle("##wps", "ウェイポイント", mSettings.showWaypoints, at(), sz);
-        c |= mc::toggle("##replays", "Beous の録画範囲", mSettings.showReplayAreas, at(), sz);
-        c |= mc::toggle("##arrow", "自分の矢印", mSettings.showArrow, at(), sz);
+        heading(tr(Str::OnTheMap));
+        c |= mc::toggle("##players", tr(Str::Players), mSettings.showPlayers, at(), sz);
+        c |= mc::toggle("##faces", tr(Str::PlayerFaces), mSettings.playerFaces, at(), sz);
+        c |= mc::toggle("##wps", tr(Str::Waypoints), mSettings.showWaypoints, at(), sz);
+        c |= mc::toggle("##replays", tr(Str::ReplayAreas), mSettings.showReplayAreas, at(), sz);
+        c |= mc::toggle("##arrow", tr(Str::OwnArrow), mSettings.showArrow, at(), sz);
         {
             int cur = 0;
             for (int i = 0; i < 7; ++i)
-                if (kArrow[i].second == mSettings.arrowColor) cur = i;
-            if (mc::cycle("##arrowcol", "矢印の色", cur, kArrowNames, at(), sz)) {
-                mSettings.arrowColor = kArrow[cur].second;
+                if (kArrow[i] == mSettings.arrowColor) cur = i;
+            if (mc::cycle("##arrowcol", tr(Str::ArrowColor), cur, arrowNames, at(), sz)) {
+                mSettings.arrowColor = kArrow[cur];
                 c                    = true;
             }
         }
-        c |= mc::cycle("##compass", "コンパス", mSettings.compassStyle, kCompass, at(), sz,
-                       "画像: mods/WorldAtlas/data/compass.png を右上に表示します");
-        c |= mc::cycle("##wpstyle", "ウェイポイントの形", mSettings.waypointStyle, kWpStyle, at(), sz);
-        c |= mc::slider("##wpscale", "ウェイポイントの大きさ", mSettings.waypointScale, 0.5f, 3.0f, "%.1fx", at(), sz);
-        c |= mc::toggle("##death", "死亡地点を記録", mSettings.deathpoints, at(), sz);
+        c |= mc::cycle("##compass", tr(Str::Compass), mSettings.compassStyle, compass, at(), sz,
+                       tr(Str::CompassTip));
+        c |= mc::cycle("##wpstyle", tr(Str::WaypointStyle), mSettings.waypointStyle, wpStyle, at(), sz);
+        c |= mc::slider("##wpscale", tr(Str::WaypointSize), mSettings.waypointScale, 0.5f, 3.0f, "%.1fx", at(), sz);
+        c |= mc::toggle("##death", tr(Str::RecordDeaths), mSettings.deathpoints, at(), sz);
 
-        heading("ワールド内のウェイポイント");
-        c |= mc::toggle("##worldwp", "ワールド内に表示", mSettings.worldWaypoints, at(), sz);
-        c |= mc::sliderInt("##worldwpdist", "表示する距離（0 で無制限）", mSettings.worldWpMaxDist, 0, 10000, "%d", at(), sz);
-        c |= mc::slider("##worldwpscale", "表示の大きさ", mSettings.worldWpScale, 0.5f, 3.0f, "%.1fx", at(), sz);
-        c |= mc::sliderInt("##camfov", "視野角（0 でゲームの設定）", mSettings.cameraFov, 0, 150, "%d", at(), sz,
-                           "ワールド内の表示がずれる時に合わせます。0 ならゲームの設定（options.txt）を読みます");
+        heading(tr(Str::InWorldHead));
+        c |= mc::toggle("##worldwp", tr(Str::InWorld), mSettings.worldWaypoints, at(), sz);
+        c |= mc::sliderInt("##worldwpdist", tr(Str::InWorldDistance), mSettings.worldWpMaxDist, 0, 10000, "%d", at(), sz);
+        c |= mc::slider("##worldwpscale", tr(Str::InWorldSize), mSettings.worldWpScale, 0.5f, 3.0f, "%.1fx", at(), sz);
+        c |= mc::sliderInt("##camfov", tr(Str::Fov), mSettings.cameraFov, 0, 150, "%d", at(), sz,
+                           tr(Str::FovTip));
 
-        heading("ミニマップ");
-        c |= mc::toggle("##mini", "ミニマップ（Ctrl+M）", mSettings.minimap, at(), sz);
-        c |= mc::sliderInt("##minisize", "大きさ（0 で自動）", mSettings.minimapSize, 0, 500, "%d", at(), sz);
-        c |= mc::slider("##miniscale", "ミニマップのズーム", mSettings.minimapScale, 0.25f, 8.0f, "%.2fx", at(), sz, true);
-        c |= mc::toggle("##minicoords", "座標", mSettings.minimapCoords, at(), sz);
-        static constexpr char const* kCorners[] = {"左上", "右上", "左下", "右下"};
-        c |= mc::cycle("##minicorner", "ミニマップの位置", mSettings.minimapCorner, kCorners, at(), sz);
-        static constexpr char const* kShapes[] = {"四角", "円"};
-        c |= mc::cycle("##minishape", "ミニマップの形", mSettings.minimapShape, kShapes, at(), sz);
-        c |= mc::toggle("##minigrid", "ミニマップのチャンクグリッド", mSettings.minimapChunkGrid, at(), sz);
-        c |= mc::toggle("##miniwps", "ウェイポイント", mSettings.waypointsInMini, at(), sz);
+        heading(tr(Str::Minimap));
+        c |= mc::toggle("##mini", tr(Str::MinimapKey), mSettings.minimap, at(), sz);
+        c |= mc::sliderInt("##minisize", tr(Str::MinimapSize), mSettings.minimapSize, 0, 500, "%d", at(), sz);
+        c |= mc::slider("##miniscale", tr(Str::MinimapZoom), mSettings.minimapScale, 0.25f, 8.0f, "%.2fx", at(), sz, true);
+        c |= mc::toggle("##minicoords", tr(Str::Coords), mSettings.minimapCoords, at(), sz);
+        char const* const corners[] = {tr(Str::TopLeft), tr(Str::TopRight), tr(Str::BottomLeft), tr(Str::BottomRight)};
+        c |= mc::cycle("##minicorner", tr(Str::MinimapCorner), mSettings.minimapCorner, corners, at(), sz);
+        char const* const shapes[] = {tr(Str::Square), tr(Str::Round)};
+        c |= mc::cycle("##minishape", tr(Str::MinimapShape), mSettings.minimapShape, shapes, at(), sz);
+        c |= mc::toggle("##minigrid", tr(Str::MinimapGrid), mSettings.minimapChunkGrid, at(), sz);
+        c |= mc::toggle("##miniwps", tr(Str::Waypoints), mSettings.waypointsInMini, at(), sz);
 
-        heading("画面");
-        c |= mc::cycle("##gui", "GUI の大きさ", mSettings.guiScale, kGui, at(), sz, "WorldAtlas の画面とボタンの大きさ");
+        heading(tr(Str::Display));
+        {
+            static constexpr Lang kChoices[] = {Lang::Unknown, Lang::English, Lang::Japanese, Lang::Chinese};
+            char const* const     names[]    = {tr(Str::LangAuto), tr(Str::LangEn), tr(Str::LangJa), tr(Str::LangZh)};
+            int                   cur        = static_cast<int>(std::find(std::begin(kChoices), std::end(kChoices), mSettings.language) - std::begin(kChoices));
+            if (mc::cycle("##lang", tr(Str::Language), cur, names, at(), sz, tr(Str::LanguageTip))) {
+                mSettings.language = kChoices[cur]; // in use from the next frame
+                c                  = true;
+            }
+        }
+        c |= mc::cycle("##gui", tr(Str::GuiSize), mSettings.guiScale, gui, at(), sz, tr(Str::GuiSizeTip));
         if (col) y += rowH;
         mc::endList(y - o.y + 4 * g);
     }
     float const by = ds.y - std::round(27 * g);
     mc::footer(bottom);
-    if (mc::button("##reset", mResetArmed ? "もう一度押すと初期値に戻します" : "初期値に戻す", {xa, by}, {bw, bh})) {
+    if (mc::button("##reset", mResetArmed ? tr(Str::ResetAgain) : tr(Str::Reset), {xa, by}, {bw, bh})) {
         if (mResetArmed) {
             mSettings.resetDefaults();
             c = true;
         }
         mResetArmed = !mResetArmed;
     }
-    if (mc::button("##done", "完了", {xb, by}, {bw, bh}, true, nullptr, true)) {
+    if (mc::button("##done", tr(Str::Done), {xb, by}, {bw, bh}, true, nullptr, true)) {
         mSettingsOpen = false;
         mResetArmed   = false;
     }
@@ -1957,34 +1966,34 @@ void MapUi::drawHelp() {
     ImVec2 const ds = ImGui::GetIO().DisplaySize;
     float const  g  = mc::u();
     mc::beginScreen("##atlas_help");
-    mc::title("操作方法");
-    static constexpr std::pair<char const*, char const*> kRows[] = {
-        {"M", "ワールドマップを開く / 閉じる"},
-        {"U", "ウェイポイント一覧"},
-        {"B", "現在地にウェイポイントを作成"},
-        {"Ctrl+M", "ミニマップの表示切替"},
-        {"左ドラッグ / WASD / 矢印キー", "地図を動かす"},
-        {"ホイール / + / -", "ズーム"},
-        {"右クリック", "メニュー（ウェイポイント、テレポート、座標、Beous 録画）"},
-        {"Space", "現在地に戻る"},
-        {"G", "チャンクグリッド"},
-        {"C", "洞窟モード（オフ / 自動 / オン）"},
-        {"PageUp / PageDown", "洞窟モードで見る高さ"},
-        {"Esc", "閉じる"},
+    mc::title(tr(Str::Controls));
+    std::pair<char const*, char const*> const rows[] = {
+        {"M", tr(Str::HelpMap)},
+        {"U", tr(Str::WaypointList)},
+        {"B", tr(Str::HelpNew)},
+        {"Ctrl+M", tr(Str::HelpMinimap)},
+        {tr(Str::HelpMoveKeys), tr(Str::HelpMove)},
+        {tr(Str::HelpZoomKeys), tr(Str::HelpZoom)},
+        {tr(Str::HelpMenuKeys), tr(Str::HelpMenu)},
+        {"Space", tr(Str::HelpCenter)},
+        {"G", tr(Str::ChunkGrid)},
+        {"C", tr(Str::HelpCave)},
+        {"PageUp / PageDown", tr(Str::HelpCaveHeight)},
+        {"Esc", tr(Str::HelpClose)},
     };
     auto*       dl  = ImGui::GetWindowDrawList();
     float const lh  = std::round(13 * g);
-    float       y   = std::max(std::round(36 * g), std::round((ds.y - lh * std::size(kRows)) * 0.5f - 10 * g));
+    float       y   = std::max(std::round(36 * g), std::round((ds.y - lh * std::size(rows)) * 0.5f - 10 * g));
     float const mid = std::round(ds.x * 0.5f);
-    for (auto [k, d] : kRows) {
-        ImVec2 ks = mc::textSize(k);
-        mc::text(dl, {mid - 6 * g - ks.x, y}, IM_COL32(208, 209, 212, 255), k);
-        mc::text(dl, {mid + 6 * g, y}, IM_COL32_WHITE, d);
+    for (auto [k, d] : rows) {
+        float const ks = mc::fitSize(k, mid - 12 * g), vs = mc::fitSize(d, mid - 12 * g);
+        mc::text(dl, {mid - 6 * g - mc::textSize(k, ks).x, y}, IM_COL32(208, 209, 212, 255), k, false, ks);
+        mc::text(dl, {mid + 6 * g, y}, IM_COL32_WHITE, d, false, vs);
         y += lh;
     }
     float const bw = std::round(200 * g);
     mc::footer(ds.y - std::round(32 * g));
-    if (mc::button("##helpdone", "完了", {std::round(mid - bw * 0.5f), ds.y - std::round(27 * g)}, {bw, std::round(20 * g)}, true, nullptr, true)) mHelpOpen = false;
+    if (mc::button("##helpdone", tr(Str::Done), {std::round(mid - bw * 0.5f), ds.y - std::round(27 * g)}, {bw, std::round(20 * g)}, true, nullptr, true)) mHelpOpen = false;
     mc::endScreen();
 }
 

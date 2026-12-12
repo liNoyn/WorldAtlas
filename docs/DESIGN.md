@@ -82,7 +82,7 @@ u8 'W' | u8 'A' | u8 protocolVersion (3) | u8 type | body
 
 | Type | Message | Direction | Content |
 |---|---|---|---|
-| 1 | Hello | C -> S | Protocol version, flags |
+| 1 | Hello | C -> S | Protocol version, flags, the client's language |
 | 2 | HelloAck | S -> C | World ID, server name, available features |
 | 3 / 4 | IndexReq / Index | C -> S / S -> C | Regions of a dimension with their revisions |
 | 5 | RegionReq | C -> S | Regions to send, with the revision the client has |
@@ -106,6 +106,18 @@ The client asks for the visible regions from the center outwards, six at a time.
 After a dimension change and every 30 seconds the client sends Hello again to find out whether a proxy has moved it to another
 world. If nobody answers, it drops the server's map and continues with its own.
 
+### Languages
+
+Bits 8 to 15 of the Hello flags hold the language of the client's screens: 0 = not given, 1 = English, 2 = Japanese,
+3 = Simplified Chinese. The protocol version stays 3, because older versions on either side keep working:
+
+- The server writes a Notice in the language of its receiver. A client that gives none (up to 0.1.0) gets Japanese,
+  like its screens. A number the server does not know is a newer language and gets English.
+- Servers up to 0.1.0 ignore the bits and always write Japanese. The client recognizes the notices it knows by their
+  text in any language and shows them in its own (`localizeNotice`), which also covers a language changed after the last
+  Hello. A notice it does not know is shown as it came. This is why the Japanese notice texts must not be reworded.
+- A place shared in chat is written for each player in their WorldAtlas language, or in their game's language when they do not have the mod.
+
 ## 5. Client
 
 - Regions are cached in `mods/WorldAtlas/data/cache/<worldId>/`.
@@ -113,10 +125,17 @@ world. If nobody answers, it drops the server's map and continues with its own.
   Blocks without a texture use a built-in table.
 - `TileCache` colors regions on worker threads, nearest the center of the view first. Zoomed-out views use smaller tiles,
   and a tile that is not ready is filled in from another zoom level.
+- All texts are in `common/atlas/Strings.def`, one line per text with its three languages, and are read with `tr(Str::...)`.
+  The language is the one in the settings, or on Auto the game's. Every Chinese locale uses Simplified Chinese, and a
+  language without texts uses English.
+- Letters and kana come from Yu Gothic, and the remaining Chinese characters from Microsoft YaHei. In Chinese, YaHei comes first
+  for the characters both have, so the font atlas is rebuilt when the language changes to or from Chinese.
+- Text that does not fit a button or a row is drawn smaller, down to 70 %.
 - The overlay is drawn with Dear ImGui through a DirectX 11 / 12 present hook. All screens and icons are WorldAtlas' own drawings.
 
 ## 6. Tests
 
-- `AtlasCoreTests`: parsers, region files, the store, and the protocol.
+- `AtlasCoreTests`: parsers, region files, the store, the protocol, and the texts (all languages present,
+  the same printf conversions in each, notices recognized).
 - `AtlasFuzz`: damaged input for the protocol, region, SubChunk and Data3D decoders.
 - `AtlasRegionDump <r.x.z.war> [out.ppm]`: shows what a region file holds.

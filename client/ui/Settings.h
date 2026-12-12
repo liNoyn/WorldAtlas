@@ -1,6 +1,8 @@
 #pragma once
 // WorldAtlas client settings (mods/WorldAtlas/data/settings.json).
 
+#include "atlas/Strings.h"
+
 #include <cstdint>
 #include <filesystem>
 
@@ -45,6 +47,7 @@ struct Settings {
     int  compassStyle    = 5; // 0 rose, 1 needle, 2 arrow, 3 cross, 4 image file, 5 hidden (as Xaero's World Map)
     int  guiScale        = 0; // size of the Minecraft-style screens: 0 auto, 1-6 GUI pixels
     bool playerFaces     = true;
+    Lang language        = Lang::Unknown; // Unknown = the game's; "auto" / "en" / "ja" / "zh" in the file
     // On servers without WorldAtlas: map the chunks the game loads around the player.
     bool localMap        = true;
 

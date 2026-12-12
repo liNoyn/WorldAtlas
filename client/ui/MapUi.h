@@ -6,6 +6,7 @@
 // them, go-to / dimension / cave / info bottom left. Dialogs are full screens.
 
 #include "atlas/Protocol.h"
+#include "atlas/Strings.h"
 #include "gfx/Export.h"
 #include "gfx/TileCache.h"
 #include "ui/Settings.h"
@@ -46,6 +47,8 @@ public:
     // Any thread: a WorldAtlas screen owns mouse and keyboard.
     [[nodiscard]] bool capturing() const { return mCapturing.load(); }
     [[nodiscard]] bool mapsWithoutServer() const { return mSettings.localMap; }
+    // Any thread: the language the game is set to (used when the setting is automatic).
+    void setGameLanguage(Lang lang) { mGameLang = lang; }
 
 private:
     struct View {
@@ -161,6 +164,7 @@ private:
     int                   mRequestTick = 0;
 
     std::atomic<bool> mCapturing{false};
+    std::atomic<Lang> mGameLang{Lang::Unknown};
     std::atomic<bool> mToggleMap{false};
     std::atomic<bool> mToggleMenu{false};
     std::atomic<bool> mNewAtSelf{false};

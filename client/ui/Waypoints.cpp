@@ -1,6 +1,9 @@
 #include "ui/Waypoints.h"
 
+#include "atlas/Strings.h"
+
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 
 #include <nlohmann/json.hpp>
@@ -80,7 +83,9 @@ std::string waypointInitials(std::string const& name, std::string const& initial
 }
 
 std::string Waypoints::nextName() const {
-    return "ウェイポイント " + std::to_string(mItems.size() + 1);
+    char name[64];
+    std::snprintf(name, sizeof(name), tr(Str::NewWaypointName), mItems.size() + 1);
+    return name;
 }
 
 } // namespace atlas::client

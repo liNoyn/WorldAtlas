@@ -1,5 +1,7 @@
 #include "game/GameColors.h"
 
+#include "atlas/Strings.h"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -60,32 +62,6 @@ color::Tint tintFor(std::string const& n, color::BlockColor const& table) {
     return color::Tint::None;
 }
 
-// Japanese names for the biomes players meet most (the game ships none for biomes).
-std::string japanese(std::string const& id) {
-    static std::unordered_map<std::string, std::string> const k{
-        {"ocean", "海"}, {"deep_ocean", "深海"}, {"warm_ocean", "暖かい海"}, {"lukewarm_ocean", "ぬるい海"},
-        {"deep_lukewarm_ocean", "ぬるい深海"}, {"cold_ocean", "冷たい海"}, {"deep_cold_ocean", "冷たい深海"},
-        {"frozen_ocean", "凍った海"}, {"deep_frozen_ocean", "凍った深海"}, {"legacy_frozen_ocean", "凍った海"},
-        {"river", "川"}, {"frozen_river", "凍った川"}, {"beach", "砂浜"}, {"cold_beach", "雪の砂浜"},
-        {"stone_beach", "石だらけの海岸"}, {"plains", "平原"}, {"sunflower_plains", "ヒマワリ平原"}, {"ice_plains", "雪原"},
-        {"ice_plains_spikes", "樹氷"}, {"desert", "砂漠"}, {"forest", "森林"}, {"flower_forest", "花の森"},
-        {"birch_forest", "シラカバの森"}, {"birch_forest_mutated", "シラカバの原生林"}, {"roofed_forest", "暗い森"},
-        {"taiga", "タイガ"}, {"cold_taiga", "雪のタイガ"}, {"mega_taiga", "マツの原生林"}, {"redwood_taiga_mutated", "トウヒの原生林"},
-        {"extreme_hills", "吹きさらしの丘"}, {"extreme_hills_plus_trees", "吹きさらしの森"}, {"extreme_hills_mutated", "吹きさらしの砂利の丘"},
-        {"savanna", "サバンナ"}, {"savanna_plateau", "サバンナの台地"}, {"savanna_mutated", "吹きさらしのサバンナ"},
-        {"jungle", "ジャングル"}, {"jungle_edge", "まばらなジャングル"}, {"bamboo_jungle", "竹林"}, {"swampland", "沼地"},
-        {"mangrove_swamp", "マングローブの沼地"}, {"mesa", "荒野"}, {"mesa_plateau_stone", "森のある荒野"},
-        {"mesa_bryce", "侵食された荒野"}, {"mushroom_island", "キノコ島"}, {"mushroom_island_shore", "キノコ島"},
-        {"meadow", "牧草地"}, {"grove", "林"}, {"snowy_slopes", "雪の斜面"}, {"jagged_peaks", "尖った山頂"},
-        {"frozen_peaks", "凍った山頂"}, {"stony_peaks", "石だらけの山頂"}, {"cherry_grove", "サクラの林"},
-        {"pale_garden", "ペールの庭"}, {"lush_caves", "繁茂した洞窟"}, {"dripstone_caves", "鍾乳洞"}, {"deep_dark", "ディープダーク"},
-        {"hell", "ネザーの荒地"}, {"soulsand_valley", "ソウルサンドの谷"}, {"crimson_forest", "真紅の森"},
-        {"warped_forest", "歪んだ森"}, {"basalt_deltas", "玄武岩の三角州"}, {"the_end", "ジ・エンド"},
-    };
-    auto it = k.find(id);
-    return it == k.end() ? id : it->second;
-}
-
 } // namespace
 
 GameColors& GameColors::instance() {
@@ -129,7 +105,7 @@ bool GameColors::ready(std::vector<std::string> const& names) {
 
 std::string GameColors::biomeName(std::uint16_t id) const {
     std::lock_guard lock(mMutex);
-    if (id < mBiomes.size() && mBiomes[id]) return japanese(mBiomes[id]->name);
+    if (id < mBiomes.size() && mBiomes[id]) return biomeText(mBiomes[id]->name, language());
     return {};
 }
 

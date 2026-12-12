@@ -60,6 +60,10 @@ void Settings::load(std::filesystem::path file) {
         if (j.value("ui", 1) >= 2) field(j, "compassStyle", compassStyle);
         field(j, "guiScale", guiScale);
         field(j, "playerFaces", playerFaces);
+        std::string code;
+        field(j, "language", code);
+        for (Lang const l : kLanguages)
+            if (code == langCode(l)) language = l;
     } catch (...) {
     }
     waterOpacity = std::clamp(waterOpacity, 0.0f, 1.0f);
@@ -90,7 +94,7 @@ void Settings::save() const {
                      {"showPlayers", showPlayers},   {"showWaypoints", showWaypoints}, {"showReplayAreas", showReplayAreas},
                      {"showBiome", showBiome},       {"arrowColor", arrowColor},       {"minimap", minimap},
                      {"minimapSize", minimapSize},   {"minimapScale", minimapScale},   {"minimapCoords", minimapCoords}, {"minimapCorner", minimapCorner}, {"minimapShape", minimapShape}, {"minimapChunkGrid", minimapChunkGrid}, {"localMap", localMap},
-                     {"deathpoints", deathpoints},   {"waypointsInMini", waypointsInMini}, {"worldWaypoints", worldWaypoints}, {"worldWpMaxDist", worldWpMaxDist}, {"worldWpScale", worldWpScale}, {"cameraFov", cameraFov}, {"caveMode", caveMode}, {"playerFaces", playerFaces}, {"waypointStyle", waypointStyle}, {"compassStyle", compassStyle}, {"guiScale", guiScale}, {"ui", 2},
+                     {"deathpoints", deathpoints},   {"waypointsInMini", waypointsInMini}, {"worldWaypoints", worldWaypoints}, {"worldWpMaxDist", worldWpMaxDist}, {"worldWpScale", worldWpScale}, {"cameraFov", cameraFov}, {"caveMode", caveMode}, {"playerFaces", playerFaces}, {"waypointStyle", waypointStyle}, {"compassStyle", compassStyle}, {"guiScale", guiScale}, {"language", langCode(language)}, {"ui", 2},
                      {"depthShading", depthShading}, {"biomeBlend", biomeBlend}, {"showArrow", showArrow}, {"showZoom", showZoom},
                      {"cursorCoords", cursorCoords}, {"footsteps", footsteps}, {"waypointScale", waypointScale}};
     std::error_code ec;

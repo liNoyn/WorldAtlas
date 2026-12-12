@@ -2,6 +2,8 @@
 // WorldAtlas wire protocol (docs/DESIGN.md 4). Frames ride inside one LeviLamina
 // custom packet; this layer is engine-free so both sides and the tests share it.
 
+#include "atlas/Strings.h"
+
 #include <climits>
 #include <cstdint>
 #include <optional>
@@ -38,6 +40,13 @@ struct RegionRef {
 // caps bit: the client already has a world and only asks which one this is (after a
 // dimension change, or a server switch behind a proxy); a known session gets just the ack.
 inline constexpr std::uint32_t kHelloCheckOnly = 1;
+// caps bits 8-15: the language of the client's screens (Lang), for the server's notices.
+// Servers up to 0.1.0 ignore them; clients up to 0.1.0 send 0 (Lang::Unknown).
+constexpr std::uint32_t helloLangBits(Lang lang) { return static_cast<std::uint32_t>(lang) << 8; }
+constexpr Lang          helloLang(std::uint32_t caps) {
+    auto const n = (caps >> 8) & 0xFF;
+    return n > static_cast<std::uint32_t>(Lang::Chinese) ? Lang::English : static_cast<Lang>(n); // a newer client's language
+}
 struct Hello { std::uint16_t proto = kVersion; std::uint32_t caps = 0; };
 struct HelloAck {
     std::uint16_t proto = kVersion;

@@ -31,6 +31,7 @@
 #include "mc/deps/core/math/Vec3.h"
 
 #include "atlas/ChunkKey.h"
+#include "atlas/Strings.h"
 
 namespace atlas::server {
 
@@ -191,6 +192,8 @@ void AtlasService::handle(NetworkIdentifier const& source, proto::Message const&
         auto& s           = sit->second;
         bool const known  = !isNew && s.ready;
         s.ready = hello->proto == proto::kVersion;
+        s.lang  = proto::helloLang(hello->caps);
+        if (s.lang == Lang::Unknown) s.lang = Lang::Japanese; // clients up to 0.1.0 have Japanese screens
         if (!s.ready) return;
         std::uint32_t features = proto::FeatureMap | proto::FeatureSharedWaypoints;
         if (mConfig.players.enabled) features |= proto::FeaturePlayers;
@@ -216,36 +219,36 @@ void AtlasService::handle(NetworkIdentifier const& source, proto::Message const&
         auto* p = playerOf(source);
         if (!p) return;
         if (mShared.put(wp->waypoint, p->getRealName(), p->isOperator())) broadcast(proto::SharedWaypoints{mShared.all()});
-        else send(s, proto::Notice{"共有ウェイポイントを保存できませんでした（作った人か OP だけが変更できます）"});
+        else send(s, proto::Notice{text(Str::NoticePutRefused, s.lang)});
     } else if (auto const* wd = std::get_if<proto::WaypointDel>(&msg)) {
         auto* p = playerOf(source);
         if (!p) return;
         if (mShared.remove(wd->id, p->getRealName(), p->isOperator())) broadcast(proto::SharedWaypoints{mShared.all()});
-        else send(s, proto::Notice{"共有ウェイポイントを削除できませんでした（作った人か OP だけが削除できます）"});
+        else send(s, proto::Notice{text(Str::NoticeDelRefused, s.lang)});
     } else if (auto const* rs = std::get_if<proto::ReplayStart>(&msg)) {
         auto* p = playerOf(source);
         if (!p) return;
-        if (auto err = mReplays.start(*p, rs->area)) send(s, proto::Notice{*err});
+        if (auto err = mReplays.start(*p, rs->area)) send(s, proto::Notice{err->in(s.lang)});
         else {
-            send(s, proto::Notice{"録画を開始しました: " + rs->area.name});
+            send(s, proto::Notice{NoticeText{Str::NoticeStarted, rs->area.name}.in(s.lang)});
             broadcast(proto::ReplayState{mReplays.all()});
             broadcast(proto::ReplayCams{mReplays.cams()});
         }
     } else if (auto const* rc = std::get_if<proto::ReplayCamStart>(&msg)) {
         auto* p = playerOf(source);
         if (!p) return;
-        if (auto err = mReplays.startCam(*p, rc->area, rc->cam)) send(s, proto::Notice{*err});
+        if (auto err = mReplays.startCam(*p, rc->area, rc->cam)) send(s, proto::Notice{err->in(s.lang)});
         else {
-            send(s, proto::Notice{"カメラを置いて録画を開始しました: " + rc->area.name});
+            send(s, proto::Notice{NoticeText{Str::NoticeCamStarted, rc->area.name}.in(s.lang)});
             broadcast(proto::ReplayState{mReplays.all()});
             broadcast(proto::ReplayCams{mReplays.cams()});
         }
     } else if (auto const* rp = std::get_if<proto::ReplayStop>(&msg)) {
         auto* p = playerOf(source);
         if (!p) return;
-        if (auto err = mReplays.stop(*p, rp->name)) send(s, proto::Notice{*err});
+        if (auto err = mReplays.stop(*p, rp->name)) send(s, proto::Notice{err->in(s.lang)});
         else {
-            send(s, proto::Notice{"録画を止めて保存しました: " + rp->name});
+            send(s, proto::Notice{NoticeText{Str::NoticeStopped, rp->name}.in(s.lang)});
             broadcast(proto::ReplayState{mReplays.all()});
             broadcast(proto::ReplayCams{mReplays.cams()});
         }
@@ -253,7 +256,7 @@ void AtlasService::handle(NetworkIdentifier const& source, proto::Message const&
         auto* p = playerOf(source);
         if (!p || sl->dim > 2 || mTick - s.lastShareTick < 40) return; // at most one every 2 s
         s.lastShareTick = mTick;
-        static char const* const kDims[] = {"オーバーワールド", "ネザー", "ジ・エンド"};
+        static constexpr Str kDims[] = {Str::Overworld, Str::Nether, Str::TheEnd};
         // no formatting codes (U+00A7) or control characters from the client in chat
         std::string label;
         for (std::size_t i = 0; i < sl->label.size() && label.size() < 64; ++i) {
@@ -267,11 +270,14 @@ void AtlasService::handle(NetworkIdentifier const& source, proto::Message const&
         }
         while (!label.empty() && (static_cast<unsigned char>(label.back()) & 0xC0) == 0x80) label.pop_back(); // cut a split character
         if (!label.empty() && static_cast<unsigned char>(label.back()) >= 0xC0) label.pop_back();
-        std::string text  = "\u00a7b[WorldAtlas]\u00a7r " + p->getRealName() + ": " + (label.empty() ? "" : "\u00a7e" + label + "\u00a7r ") + "("
-                         + std::to_string(sl->x) + ", " + std::to_string(sl->y) + ", " + std::to_string(sl->z) + ") " + kDims[sl->dim];
+        std::string const line = "\u00a7b[WorldAtlas]\u00a7r " + p->getRealName() + ": " + (label.empty() ? "" : "\u00a7e" + label + "\u00a7r ") + "("
+                         + std::to_string(sl->x) + ", " + std::to_string(sl->y) + ", " + std::to_string(sl->z) + ") ";
         if (auto level = ll::service::getLevel())
             level->forEachPlayer([&](Player& other) {
-                other.sendMessage(text);
+                // the name of the dimension in the language of the player's WorldAtlas, else of their game
+                auto const at   = mSessions.find(other.getNetworkIdentifier());
+                Lang const lang = at != mSessions.end() && at->second.ready ? at->second.lang : langFromCode(other.getLocaleCode());
+                other.sendMessage(line + text(kDims[sl->dim], lang));
                 return true;
             });
     } else if (auto const* tp = std::get_if<proto::Teleport>(&msg)) {

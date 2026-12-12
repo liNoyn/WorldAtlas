@@ -1,12 +1,18 @@
 #include <chrono>
 // Adapted from CoralMap's helper/DX11Hook.cpp (CoralFans-Dev/CoralMap, CC0 1.0):
 // Present/Present1/ResizeBuffers/ExecuteCommandLists hooks with D3D11On12 support.
-// Changes: Win32 ImGui backend for input, Japanese font, callbacks instead of fixed renderers.
+// Changes: Win32 ImGui backend for input, Japanese and Chinese fonts, callbacks instead of fixed renderers.
 
 #include "gfx/DX11Hook.h"
 
+#include "atlas/Strings.h"
+
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <vector>
 
 #include <backends/imgui_impl_dx11.h>
 #include <backends/imgui_impl_win32.h>
@@ -141,39 +147,109 @@ void releaseImGui() {
     g_ready = false;
 }
 
-ImFont* g_uiFont = nullptr;
+ImFont* g_uiFont       = nullptr;
+bool    g_fontsChinese = false; // the loaded fonts draw ideographs the Chinese way
+
+struct FontFile {
+    std::vector<char> data;
+    float             ratio = 1; // line height / em, which ImGui sizes fonts by
+};
+
+// The first of these Windows fonts that exists (empty data when none does).
+FontFile readFont(std::initializer_list<char const*> names) {
+    FontFile out;
+    for (char const* name : names) {
+        std::ifstream in(std::string("C:\\Windows\\Fonts\\") + name, std::ios::binary);
+        if (!in) continue;
+        out.data.assign(std::istreambuf_iterator<char>(in), {});
+        auto const& d  = out.data;
+        auto        at = [&](std::size_t p, int bytes) { // big endian
+            std::uint32_t v = 0;
+            for (int i = 0; i < bytes; ++i) v = v << 8 | (p + i < d.size() ? static_cast<unsigned char>(d[p + i]) : 0);
+            return v;
+        };
+        if (d.size() < 64) {
+            out.data.clear();
+            continue;
+        }
+        std::size_t const base = std::memcmp(d.data(), "ttcf", 4) == 0 ? at(12, 4) : 0; // first font of a collection
+        float             em = 0, height = 0;
+        for (std::uint32_t i = 0, n = at(base + 4, 2); i < n; ++i) {
+            std::size_t const rec = base + 12 + i * 16, table = at(rec + 8, 4);
+            if (rec + 16 > d.size()) break;
+            if (std::memcmp(&d[rec], "head", 4) == 0) em = static_cast<float>(at(table + 18, 2));
+            if (std::memcmp(&d[rec], "hhea", 4) == 0)
+                height = static_cast<float>(static_cast<std::int16_t>(at(table + 4, 2)) - static_cast<std::int16_t>(at(table + 6, 2)));
+        }
+        if (em > 0 && height > 0) out.ratio = height / em;
+        return out;
+    }
+    return out;
+}
+
+// A font with the letters of `latin`, then the ideographs of `first`, then what is still
+// missing from `second`: names and waypoints can be in any of the languages. Line height
+// and letters stay the same in every language.
+ImFont* addFont(FontFile& latin, FontFile& first, FontFile& second, float size, ImWchar const* ranges) {
+    auto& atlas = *ImGui::GetIO().Fonts;
+    auto  add   = [&](FontFile& f, ImWchar const* glyphs, bool merge) -> ImFont* {
+        if (f.data.empty()) return nullptr;
+        ImFontConfig cfg;
+        cfg.FontDataOwnedByAtlas = false;
+        cfg.MergeMode            = merge;
+        cfg.OversampleH          = merge && size > 20 ? 1 : 0; // thousands of large glyphs: keep the texture small
+        return atlas.AddFontFromMemoryTTF(f.data.data(), static_cast<int>(f.data.size()), merge ? size * f.ratio / latin.ratio : size, &cfg, glyphs);
+    };
+    ImFont* font = add(latin, atlas.GetGlyphRangesDefault(), false);
+    if (!font) return nullptr;
+    add(first, ranges, true);
+    add(second, ranges, true);
+    return font;
+}
 
 void loadFonts() {
-    ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO& io    = ImGui::GetIO();
     io.IniFilename = nullptr;
-    struct AddUi {
-        ~AddUi() {
-            // bold text for the Minecraft-style screens (appended, so the indices above stay)
-            ImGuiIO& io = ImGui::GetIO();
+    g_uiFont       = nullptr;
+    g_fontsChinese = language() == Lang::Chinese;
+    io.Fonts->Clear();
+
+    // The common ideographs of Japanese and simplified Chinese, and every character of our own texts.
+    ImVector<ImWchar>        ranges;
+    ImFontGlyphRangesBuilder wanted;
+    wanted.AddRanges(io.Fonts->GetGlyphRangesJapanese());
+    wanted.AddRanges(io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
+    for (int i = 0; i < static_cast<int>(Str::Count); ++i)
+        for (Lang const l : kLanguages) wanted.AddText(text(static_cast<Str>(i), l));
+    forEachBiomeText([](char const* t, void* w) { static_cast<ImFontGlyphRangesBuilder*>(w)->AddText(t); }, &wanted);
+    wanted.BuildRanges(&ranges);
+
+    auto ja = readFont({"YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"}), jaBold = readFont({"YuGothB.ttc", "meiryob.ttc"});
+    auto zh = readFont({"msyh.ttc", "simsun.ttc"}), zhBold = readFont({"msyhbd.ttc", "msyh.ttc", "simsun.ttc"});
+    if (ja.data.empty()) std::swap(ja, zh);
+    auto& first  = g_fontsChinese ? zh : ja;
+    auto& second = g_fontsChinese ? ja : zh;
+    if (addFont(ja, first, second, 17.0f, ranges.Data)) {
+        // serif capitals for the compass rose
+        for (char const* serif : {"C:\\Windows\\Fonts\\georgiab.ttf", "C:\\Windows\\Fonts\\timesbd.ttf", "C:\\Windows\\Fonts\\yumindb.ttf"}) {
             std::error_code ec;
-            for (char const* bold : {"C:\\Windows\\Fonts\\YuGothB.ttc", "C:\\Windows\\Fonts\\meiryob.ttc"})
-                if (std::filesystem::exists(bold, ec)) {
-                    g_uiFont = io.Fonts->AddFontFromFileTTF(bold, 36.0f, nullptr, io.Fonts->GetGlyphRangesJapanese());
-                    return;
-                }
-        }
-    } addUi;
-    for (char const* path : {"C:\\Windows\\Fonts\\YuGothM.ttc", "C:\\Windows\\Fonts\\meiryo.ttc", "C:\\Windows\\Fonts\\msgothic.ttc"}) {
-        std::error_code ec;
-        if (std::filesystem::exists(path, ec)) {
-            io.Fonts->AddFontFromFileTTF(path, 17.0f, nullptr, io.Fonts->GetGlyphRangesJapanese());
-            io.Fonts->AddFontFromFileTTF(path, 34.0f, nullptr, io.Fonts->GetGlyphRangesJapanese()); // map headline
-            // serif capitals for the compass rose
-            for (char const* serif : {"C:\\Windows\\Fonts\\georgiab.ttf", "C:\\Windows\\Fonts\\timesbd.ttf", "C:\\Windows\\Fonts\\yumindb.ttf"}) {
-                if (std::filesystem::exists(serif, ec)) {
-                    io.Fonts->AddFontFromFileTTF(serif, 40.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
-                    break;
-                }
+            if (std::filesystem::exists(serif, ec)) {
+                io.Fonts->AddFontFromFileTTF(serif, 40.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
+                break;
             }
-            return;
         }
+    } else {
+        io.Fonts->AddFontDefault();
     }
-    io.Fonts->AddFontDefault();
+    // bold text for the Minecraft-style screens
+    if (jaBold.data.empty()) std::swap(jaBold, zhBold);
+    g_uiFont = addFont(jaBold, g_fontsChinese ? zhBold : jaBold, g_fontsChinese ? jaBold : zhBold, 36.0f, ranges.Data);
+    io.Fonts->Build(); // while the files and ranges above are in memory
+    // They are not needed again. (Not ClearInputData: that drops ImGui's mouse cursor images too.)
+    for (auto& source : io.Fonts->Sources) {
+        source.GlyphRanges = nullptr;
+        if (!source.FontDataOwnedByAtlas) source.FontData = nullptr;
+    }
 }
 
 void applyStyle() {
@@ -229,6 +305,10 @@ bool initGraphics(IDXGISwapChain* swap) {
 
 void drawFrame(ID3D11RenderTargetView* rtv) {
     g_context->OMSetRenderTargets(1, &rtv, nullptr);
+    if (g_fontsChinese != (language() == Lang::Chinese)) { // the other set of ideographs first
+        loadFonts();
+        ImGui_ImplDX11_InvalidateDeviceObjects(); // made again, with the new texture, by NewFrame
+    }
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGuiIO& io        = ImGui::GetIO();

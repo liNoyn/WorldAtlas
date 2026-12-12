@@ -178,7 +178,7 @@ void AtlasClient::tick(LocalPlayer const& self) {
                 }
             } else {
                 mRecheckAt = now;
-                send(proto::Hello{proto::kVersion, mLink == Link::Connected ? proto::kHelloCheckOnly : 0u});
+                send(proto::Hello{proto::kVersion, (mLink == Link::Connected ? proto::kHelloCheckOnly : 0u) | proto::helloLangBits(language())});
             }
         }
     }
@@ -188,7 +188,7 @@ void AtlasClient::tick(LocalPlayer const& self) {
             return;
         }
         mHelloAt = now;
-        send(proto::Hello{proto::kVersion, 0});
+        send(proto::Hello{proto::kVersion, proto::helloLangBits(language())});
         return;
     }
     if (mLink != Link::Connected) return;
