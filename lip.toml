@@ -1,0 +1,36 @@
+format = 4
+id = "github.com/liNoyn/WorldAtlas"
+version = "0.1.0"
+
+[info]
+name = "WorldAtlas"
+description = "World map and minimap for LeviLamina, with an optional server mod that shares a map of the whole world and player positions."
+tags = ["platform:levilamina", "type:mod", "map", "minimap", "waypoint", "utility"]
+
+# One entry per side: the client mod for the game, the server mod for BDS.
+[[variants.""]]
+side = "client"
+platform = "win-x64"
+preserve = ["mods/WorldAtlas/data/"]
+
+[variants."".deps]
+# Above 26.60.6, the last tooth.json release, whose default variant is the server build.
+"github.com/LiteLDev/LeviLamina" = ">26.60.6 <26.61.0"
+
+[[variants."".assets]]
+type = "zip"
+urls = ["https://github.com/liNoyn/WorldAtlas/releases/download/v{{version}}/WorldAtlas-{{version}}-client.zip"]
+place = [{ src = "WorldAtlas/", dest = "mods/WorldAtlas/" }]
+
+[[variants.""]]
+side = "server"
+platform = "win-x64"
+preserve = ["mods/WorldAtlasServer/config/", "mods/WorldAtlasServer/data/"]
+
+[variants."".deps]
+"github.com/LiteLDev/LeviLamina" = "26.60.*"
+
+[[variants."".assets]]
+type = "zip"
+urls = ["https://github.com/liNoyn/WorldAtlas/releases/download/v{{version}}/WorldAtlasServer-{{version}}-server.zip"]
+place = [{ src = "WorldAtlasServer/", dest = "mods/WorldAtlasServer/" }]
