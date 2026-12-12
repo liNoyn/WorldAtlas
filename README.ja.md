@@ -4,7 +4,7 @@
 
 # WorldAtlas for LeviLamina
 
-**Version 0.1.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.2.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 Minecraft 統合版 (Bedrock Edition) 向けのワールドマップとミニマップです。LeviLamina のクライアント MOD で、サーバー MOD も任意で使えます。
 サーバー MOD を入れると、サーバーがワールドの保存データから地図を描いて配るので、行ったことのない場所や

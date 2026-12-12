@@ -4,7 +4,7 @@
 
 # WorldAtlas for LeviLamina
 
-**Version 0.1.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.2.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 面向 Minecraft **基岩版**的世界地图与小地图，是一个 LeviLamina 客户端模组，并可选配服务端模组。
 安装服务端模组后，服务器会根据存档绘制地图并分享给玩家，因此没有去过的地方和其他玩家的位置也能看到。
