@@ -2,9 +2,11 @@
   <a href="README.ja.md">日本語</a> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 
+<p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas"></p>
+
 # WorldAtlas for LeviLamina
 
-**Version 0.2.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.3.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 A world map and minimap for Minecraft Bedrock Edition, built as a LeviLamina client mod with an optional server mod.
 With the server mod, the server draws the map from the saved world and shares it, so players can also see
@@ -33,7 +35,7 @@ places they have never visited and where other players are.
 - **Waypoints**: create, edit, hide, filter and teleport. Shown on the maps and in the world with name and distance.
   Temporary waypoints disappear on arrival, and death points are recorded automatically.
 - **Footsteps**: the path you walked recently.
-- **Config screen**: switches, sliders and dropdowns in an Ore UI style.
+- **UI style**: the screens come in two styles, Ore UI and Java. The Java style has grey stone buttons and pixel letters.
 - **Languages**: English, Japanese and Simplified Chinese. WorldAtlas follows the game's language, and you can also choose one yourself.
 
 With WorldAtlasServer on the server:
@@ -76,7 +78,7 @@ On the world map:
 | Cave mode / cave height | `C` / `PageUp`, `PageDown` |
 | Close | `Esc` |
 
-The settings are behind the gear icon at the top left of the map. The language is at the bottom of that screen.
+The settings are behind the gear icon at the top left of the map. The language and the UI style are at the bottom of that screen.
 On **Auto**, WorldAtlas uses the game's language, and English when it does not have that language.
 Maps, waypoints and settings are saved in `mods/WorldAtlas/data/`.
 

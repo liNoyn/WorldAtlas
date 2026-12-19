@@ -202,6 +202,9 @@ S(MinimapGrid, "Minimap chunk grid", "ミニマップのチャンクグリッド
 S(Display, "Display", "画面", "界面")
 S(Language, "Language", "言語 (Language)", "语言 (Language)")
 S(LanguageTip, "Auto: the game's language (English when WorldAtlas does not have it)", "自動: ゲームの言語に合わせます（対応していない言語なら英語）", "自动：跟随游戏语言（不支持的语言则使用英语）")
+S(Colon, ": ", ": ", "：") // between a label and its value
+S(UiStyle, "UI style", "UI のスタイル", "界面样式")
+S(UiStyleTip, "Ore UI: like Bedrock's newer menus. Java: the buttons and pixel letters of Java Edition", "Ore UI: 統合版の新しいメニュー風。Java: Java 版風のボタンとドット文字", "Ore UI：基岩版新菜单的风格。Java：Java 版风格的按钮和像素字体")
 S(GuiSize, "GUI size", "GUI の大きさ", "界面大小")
 S(GuiSizeTip, "Size of WorldAtlas' screens and buttons", "WorldAtlas の画面とボタンの大きさ", "WorldAtlas 界面和按钮的大小")
 S(Reset, "Reset to defaults", "初期値に戻す", "恢复默认设置")

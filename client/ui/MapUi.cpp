@@ -117,7 +117,11 @@ void drawWaypointIcon(ImDrawList* dl, ImVec2 c, float size, std::uint32_t color,
     else
         for (int i = 0; i < 3; ++i) dl->AddRectFilled({x0 + (i + 2) * u, y1 + i * u}, {x1 - (i + 2) * u, y1 + (i + 1) * u}, rgbCol(color, alpha));
     dl->AddRectFilled({x0 + u, y0 + u}, {x1 - u, y0 + 2 * u}, shadeCol(color, 1.25f, alpha)); // highlight along the top
-    float  fs = 6.5f * u * (letters.size() > 3 ? 0.7f : 1.0f);
+    float fs = 6.5f * u * (letters.size() > 3 ? 0.7f : 1.0f);
+    if (mc::isJava() && u >= 2) { // whole font pixels
+        fs   = 9 * std::max(1.0f, u - (letters.size() > 3 ? 2 : 1));
+        font = mc::font(fs);
+    }
     ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, letters.c_str());
     icon::shadowText(dl, font, fs, {std::round((x0 + x1 - ts.x) * 0.5f), std::round(y0 + (7 * u - ts.y) * 0.5f + u * 0.5f)}, IM_COL32_WHITE, letters.c_str());
     if (shared) dl->AddTriangleFilled({x1 - 3 * u, y0}, {x1, y0}, {x1, y0 + 3 * u}, IM_COL32(255, 255, 255, 230));
@@ -374,7 +378,7 @@ void MapUi::openEditorFor(WpView const& v) {
 void MapUi::frame() {
     setLanguage(mSettings.language != Lang::Unknown ? mSettings.language : mGameLang.load());
     syncWorld();
-    mc::beginFrame(mSettings.guiScale);
+    mc::beginFrame(mSettings.guiScale, mSettings.javaStyle);
     g_wpStyle = mSettings.waypointStyle;
     mTiles.beginFrame({mSettings.slopes, mSettings.waterOpacity, mSettings.depthShading, mSettings.biomeBlend});
     auto& client = AtlasClient::instance();
@@ -724,9 +728,9 @@ void MapUi::drawWorldMap() {
             dl->AddRectFilled(p0, p1, IM_COL32(229, 57, 53, 28));
             dl->AddRect(p0, p1, IM_COL32(229, 57, 53, 230), 0, 0, 2.f);
             std::string label = "REC " + a.name + (a.title.empty() ? "" : "  " + a.title);
-            float const r     = ImGui::GetFontSize() * 0.28f;
-            dl->AddCircleFilled({p0.x + 6 + r, p0.y + 3 + ImGui::GetFontSize() * 0.5f}, r, IM_COL32(229, 57, 53, 255));
-            dl->AddText({p0.x + 10 + r * 2, p0.y + 3}, IM_COL32(255, 120, 110, 255), label.c_str());
+            float const r     = mc::hudSize() * 0.28f;
+            dl->AddCircleFilled({p0.x + 6 + r, p0.y + 3 + mc::hudSize() * 0.5f}, r, IM_COL32(229, 57, 53, 255));
+            mc::hudText(dl, {p0.x + 10 + r * 2, p0.y + 3}, IM_COL32(255, 120, 110, 255), label.c_str());
             if (io.MousePos.x >= p0.x && io.MousePos.x <= p1.x && io.MousePos.y >= p0.y && io.MousePos.y <= p1.y) hoveredReplay = a.name;
         }
         // where each Beous camera (`cam`) stands
@@ -771,7 +775,7 @@ void MapUi::drawWorldMap() {
         char sz[160];
         if (mReplayCam) std::snprintf(sz, sizeof(sz), tr(Str::CamSize), mCamR, cw, ch, cw * 16, ch * 16);
         else std::snprintf(sz, sizeof(sz), tr(Str::AreaSize), cw, ch, cw * 16, ch * 16);
-        labelBox(dl, {(p0.x + p1.x) * 0.5f, p1.y + 6}, IM_COL32_WHITE, sz);
+        if (!mc::isJava() || !mReplay.open) labelBox(dl, {(p0.x + p1.x) * 0.5f, p1.y + 6}, IM_COL32_WHITE, sz);
     }
 
     // waypoints (topmost last), with hover
@@ -1053,8 +1057,11 @@ void MapUi::drawWorldMap() {
         }
     }
 
+    // The Java style's screens are see-through: leave out the texts that would show behind their title and buttons.
+    bool const covered = mc::isJava() && (mEditor.open || mSettingsOpen || mHelpOpen || mReplay.open);
+
     // ---- top centre: coordinates and biome ----
-    {
+    if (!covered) {
         char line[128];
         line[0] = 0;
         if (!mSettings.cursorCoords) {
@@ -1080,8 +1087,9 @@ void MapUi::drawWorldMap() {
                              : mHasSel ? tr(Str::PickAreaAdjust)
                                        : tr(Str::PickAreaDraw);
             ImVec2      tt = ImGui::CalcTextSize(t);
-            labelBox(dl, {ds.x * 0.5f, y + 6}, IM_COL32(255, 220, 90, 255), t);
-            y += tt.y + 10;
+            float const right = mPanelX1 > 0 ? mPanelX0 : ds.x; // beside the waypoint list
+            labelBox(dl, {right * 0.5f, y + 6}, IM_COL32(255, 220, 90, 255), t);
+            y += std::max(tt.y + 10, mc::fontSize() + 4 * std::round(mc::u()));
         }
         if (mExport.running()) {
             char t[96];
@@ -1257,7 +1265,7 @@ void MapUi::drawWorldMap() {
     }
 
     // bottom centre: zoom
-    {
+    if (!covered) {
         char z[96];
         z[0] = 0;
         if (mSettings.showZoom) std::snprintf(z, sizeof(z), layer != proto::kSurface ? "%.3gx   " : "%.3gx", mView.scale);
@@ -1276,7 +1284,7 @@ void MapUi::drawToasts(float y) {
     std::erase_if(mToasts, [&](Toast const& t) { return t.until < now; });
     for (auto const& t : mToasts) {
         labelBox(dl, {ImGui::GetIO().DisplaySize.x * 0.5f, y}, IM_COL32(255, 255, 255, 255), t.text.c_str());
-        y += ImGui::GetFontSize() + 10;
+        y += std::max(ImGui::GetFontSize() + 10, mc::fontSize() + 4 * std::round(mc::u()));
     }
 }
 
@@ -1467,7 +1475,7 @@ void MapUi::drawMinimap() {
     float    size   = mSettings.minimapSize > 0 ? static_cast<float>(mSettings.minimapSize) : std::clamp(io.DisplaySize.y * 0.2f, 120.f, 320.f);
     // corner of the screen; at the bottom, room is left for the coordinates under it
     float const m      = 10;
-    float const below  = mSettings.minimapCoords ? ImGui::GetFontSize() * (mSettings.showBiome ? 2 : 1) + 6 : 0; // coordinates, biome
+    float const below  = mSettings.minimapCoords ? mc::hudSize() * (mSettings.showBiome ? 2 : 1) + 6 : 0; // coordinates, biome
     bool const  right  = mSettings.minimapCorner == 1 || mSettings.minimapCorner == 3;
     bool const  bottom = mSettings.minimapCorner >= 2;
     float const x      = right ? io.DisplaySize.x - m - size : m;
@@ -1535,17 +1543,16 @@ void MapUi::drawMinimap() {
     if (round) dl->AddCircle(c, r + 1, IM_COL32(190, 190, 190, 200), 128, 1.f);
     else dl->AddRect({p0.x - 1, p0.y - 1}, {p1.x + 1, p1.y + 1}, IM_COL32(190, 190, 190, 200), 0, 0, 1.f);
     // the four directions just inside the edge (north is up)
-    float const fs = ImGui::GetFontSize();
     struct Dir {
         char const* label;
         float       dx, dy;
     };
     for (Dir const d : {Dir{"N", 0, -1}, Dir{"E", 1, 0}, Dir{"S", 0, 1}, Dir{"W", -1, 0}}) {
-        ImVec2 const ts = ImGui::CalcTextSize(d.label);
+        ImVec2 const ts = mc::hudTextSize(d.label);
         float const  in = (d.dx != 0 ? ts.x : ts.y) * 0.5f + 2;
         ImVec2 const at{c.x + d.dx * (r - in) - ts.x * 0.5f, c.y + d.dy * (r - in) - ts.y * 0.5f};
         dl->AddRectFilled({at.x - 2, at.y}, {at.x + ts.x + 2, at.y + ts.y}, IM_COL32(0, 0, 0, 110), 2.f); // readable on snow too
-        icon::shadowText(dl, ImGui::GetFont(), fs, at, d.label[0] == 'N' ? IM_COL32(255, 90, 80, 255) : IM_COL32_WHITE, d.label);
+        mc::hudText(dl, at, d.label[0] == 'N' ? IM_COL32(255, 90, 80, 255) : IM_COL32_WHITE, d.label);
     }
     if (mSettings.minimapCoords) {
         // x, z, y and (in brackets) which 16-block section of height the feet are in
@@ -1554,18 +1561,20 @@ void MapUi::drawMinimap() {
         std::snprintf(coords, sizeof(coords), "x: %d, z: %d, y: %d (%d)", static_cast<int>(std::floor(self.x)), static_cast<int>(std::floor(self.z)), by,
                       floorDiv(by, 16));
         float  ty = p1.y + 4;
-        ImVec2 ts = ImGui::CalcTextSize(coords);
+        // centred under the map, but never cut off by the edge of the screen
+        auto besideEdge = [&](float w) { return std::max(4.0f, std::min(c.x - w * 0.5f, ImGui::GetIO().DisplaySize.x - w - 6)); };
+        ImVec2 ts = mc::hudTextSize(coords);
         // a dark backing like the direction letters, so it reads on any ground
         auto backing = [&](ImVec2 at, ImVec2 size) { dl->AddRectFilled({at.x - 3, at.y}, {at.x + size.x + 3, at.y + size.y}, IM_COL32(0, 0, 0, 110), 2.f); };
         backing({c.x - ts.x * 0.5f, ty}, ts);
-        icon::shadowText(dl, ImGui::GetFont(), ImGui::GetFontSize(), {c.x - ts.x * 0.5f, ty}, IM_COL32_WHITE, coords);
+        mc::hudText(dl, {besideEdge(ts.x), ty}, IM_COL32_WHITE, coords);
         ty += ts.y;
         if (mSettings.showBiome && self.biome >= 0) {
             auto const biome = GameColors::instance().biomeName(static_cast<std::uint16_t>(self.biome));
             if (!biome.empty()) {
-                ImVec2 const bs = ImGui::CalcTextSize(biome.c_str());
+                ImVec2 const bs = mc::hudTextSize(biome.c_str());
                 backing({c.x - bs.x * 0.5f, ty}, bs);
-                icon::shadowText(dl, ImGui::GetFont(), ImGui::GetFontSize(), {c.x - bs.x * 0.5f, ty}, IM_COL32(224, 224, 224, 255), biome.c_str());
+                mc::hudText(dl, {besideEdge(bs.x), ty}, IM_COL32(224, 224, 224, 255), biome.c_str());
             }
         }
     }
@@ -1939,6 +1948,14 @@ void MapUi::drawSettings() {
             if (mc::cycle("##lang", tr(Str::Language), cur, names, at(), sz, tr(Str::LanguageTip))) {
                 mSettings.language = kChoices[cur]; // in use from the next frame
                 c                  = true;
+            }
+        }
+        {
+            static constexpr char const* kStyles[] = {"Ore UI", "Java"}; // names, the same in every language
+            int                          style     = mSettings.javaStyle ? 1 : 0;
+            if (mc::cycle("##style", tr(Str::UiStyle), style, kStyles, at(), sz, tr(Str::UiStyleTip))) {
+                mSettings.javaStyle = style == 1;
+                c                   = true;
             }
         }
         c |= mc::cycle("##gui", tr(Str::GuiSize), mSettings.guiScale, gui, at(), sz, tr(Str::GuiSizeTip));

@@ -2,9 +2,11 @@
   <a href="README.md">English</a> &nbsp;·&nbsp; <a href="README.ja.md">日本語</a>
 </p>
 
+<p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas"></p>
+
 # WorldAtlas for LeviLamina
 
-**Version 0.2.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.3.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 面向 Minecraft **基岩版**的世界地图与小地图，是一个 LeviLamina 客户端模组，并可选配服务端模组。
 安装服务端模组后，服务器会根据存档绘制地图并分享给玩家，因此没有去过的地方和其他玩家的位置也能看到。
@@ -29,7 +31,7 @@
 - **路径点**：创建、编辑、隐藏、筛选和传送。除地图外，也会在世界中显示名称和距离。
   另有到达后自动消失的临时路径点，并会自动记录死亡地点。
 - **足迹**：显示最近走过的路线。
-- **设置界面**：Ore UI 风格的开关、滑块和下拉框。
+- **界面样式**：可以选择 Ore UI 风格或 Java 版风格。Java 版风格使用灰色石质按钮和像素字体。
 - **语言**：英语、日语和简体中文。默认跟随游戏语言，也可以自行选择。
 
 服务器安装 WorldAtlasServer 时：
@@ -72,7 +74,7 @@
 | 洞穴模式 / 洞穴高度 | `C` / `PageUp`、`PageDown` |
 | 关闭 | `Esc` |
 
-点击地图左上角的齿轮图标打开设置，语言选项在该界面的最下方。
+点击地图左上角的齿轮图标打开设置，语言和界面样式的选项在该界面的最下方。
 选择“自动”时使用游戏的语言；如果 WorldAtlas 不支持该语言，则显示英语。
 地图、路径点和设置保存在 `mods/WorldAtlas/data/` 中。
 

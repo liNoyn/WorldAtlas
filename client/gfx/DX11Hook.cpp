@@ -5,6 +5,8 @@
 
 #include "gfx/DX11Hook.h"
 
+#include "gfx/PixelFont.h"
+
 #include "atlas/Strings.h"
 
 #include <atomic>
@@ -148,7 +150,15 @@ void releaseImGui() {
 }
 
 ImFont* g_uiFont       = nullptr;
+ImFont* g_uiFontSmall  = nullptr; // Java style: one GUI scale down, for texts that do not fit
 bool    g_fontsChinese = false; // the loaded fonts draw ideographs the Chinese way
+
+struct UiStyle {
+    bool java  = false;
+    int  scale = 0;
+    bool operator==(UiStyle const&) const = default;
+};
+UiStyle g_wantedStyle, g_fontsStyle; // set by the screens; the one the loaded fonts are for
 
 struct FontFile {
     std::vector<char> data;
@@ -207,10 +217,48 @@ ImFont* addFont(FontFile& latin, FontFile& first, FontFile& second, float size, 
     return font;
 }
 
+// A font of the Java style, its glyphs registered in the atlas and kept for paintPixelFont.
+struct PixelFont {
+    ImFont*                 font = nullptr;
+    int                     scale = 0;
+    std::vector<PixelGlyph> glyphs;
+    std::vector<int>        rects; // -1: nothing to draw
+};
+
+PixelFont addPixelFont(std::vector<unsigned char>& file, int scale, ImWchar const* ranges) {
+    auto&     atlas = *ImGui::GetIO().Fonts;
+    PixelFont out;
+    out.scale  = scale;
+    out.glyphs = pixelGlyphs(file, scale, ranges, g_fontsChinese);
+    if (out.glyphs.empty()) return out;
+    static constexpr ImWchar kOne[] = {'A', 'A', 0}; // ImGui wants a source; the glyphs below replace it
+    ImFontConfig             cfg;
+    cfg.FontDataOwnedByAtlas = false;
+    out.font = atlas.AddFontFromMemoryTTF(file.data(), static_cast<int>(file.size()), static_cast<float>(9 * scale), &cfg, kOne);
+    if (!out.font) return out;
+    for (auto const& g : out.glyphs) // one pixel of room, so that neighbors do not bleed in
+        out.rects.push_back(atlas.AddCustomRectFontGlyph(out.font, g.ch, g.w + 1, g.h + 1, g.advance, {static_cast<float>(g.x), static_cast<float>(g.y)}));
+    return out;
+}
+
+void paintPixelFont(PixelFont const& f) {
+    auto& atlas = *ImGui::GetIO().Fonts;
+    if (!atlas.TexPixelsAlpha8) return;
+    for (std::size_t i = 0; i < f.rects.size(); ++i) {
+        auto const* r = atlas.GetCustomRectByIndex(f.rects[i]);
+        auto const& g = f.glyphs[i];
+        if (!r->IsPacked()) continue;
+        for (int y = 0; y < g.h; ++y)
+            std::copy_n(g.alpha.data() + static_cast<std::size_t>(y) * g.w, g.w, atlas.TexPixelsAlpha8 + (r->Y + y) * atlas.TexWidth + r->X);
+    }
+}
+
 void loadFonts() {
     ImGuiIO& io    = ImGui::GetIO();
     io.IniFilename = nullptr;
     g_uiFont       = nullptr;
+    g_uiFontSmall  = nullptr;
+    g_fontsStyle   = g_wantedStyle;
     g_fontsChinese = language() == Lang::Chinese;
     io.Fonts->Clear();
 
@@ -241,10 +289,27 @@ void loadFonts() {
     } else {
         io.Fonts->AddFontDefault();
     }
-    // bold text for the Minecraft-style screens
-    if (jaBold.data.empty()) std::swap(jaBold, zhBold);
-    g_uiFont = addFont(jaBold, g_fontsChinese ? zhBold : jaBold, g_fontsChinese ? jaBold : zhBold, 36.0f, ranges.Data);
+    std::vector<unsigned char> gameFont;
+    PixelFont                  pixel, pixelSmall;
+    if (g_fontsStyle.java) {
+        wanted.AddRanges(io.Fonts->GetGlyphRangesDefault());
+        ImVector<ImWchar> all;
+        wanted.BuildRanges(&all);
+        gameFont = readGameFont();
+        pixel    = addPixelFont(gameFont, g_fontsStyle.scale, all.Data);
+        g_uiFont = pixel.font;
+        if (g_fontsStyle.scale > 2) { // also on the minimap (mc::hudSize)
+            pixelSmall    = addPixelFont(gameFont, std::min(g_fontsStyle.scale - 1, 3), all.Data);
+            g_uiFontSmall = pixelSmall.font;
+        }
+    }
+    if (!g_uiFont) { // bold text for the Ore UI style, and when the game's font is not there
+        if (jaBold.data.empty()) std::swap(jaBold, zhBold);
+        g_uiFont = addFont(jaBold, g_fontsChinese ? zhBold : jaBold, g_fontsChinese ? jaBold : zhBold, 36.0f, ranges.Data);
+    }
     io.Fonts->Build(); // while the files and ranges above are in memory
+    paintPixelFont(pixel);
+    paintPixelFont(pixelSmall);
     // They are not needed again. (Not ClearInputData: that drops ImGui's mouse cursor images too.)
     for (auto& source : io.Fonts->Sources) {
         source.GlyphRanges = nullptr;
@@ -305,7 +370,7 @@ bool initGraphics(IDXGISwapChain* swap) {
 
 void drawFrame(ID3D11RenderTargetView* rtv) {
     g_context->OMSetRenderTargets(1, &rtv, nullptr);
-    if (g_fontsChinese != (language() == Lang::Chinese)) { // the other set of ideographs first
+    if (g_fontsStyle != g_wantedStyle || g_fontsChinese != (language() == Lang::Chinese)) { // another look, or the other ideographs first
         loadFonts();
         ImGui_ImplDX11_InvalidateDeviceObjects(); // made again, with the new texture, by NewFrame
     }
@@ -403,7 +468,9 @@ void hookAt(void* target, Fn detour, ll::memory::FuncPtr& t, ll::memory::FuncPtr
 
 } // namespace
 
-ImFont* uiFont() { return g_uiFont; }
+ImFont* uiFont(float size) { return g_uiFontSmall && size <= g_uiFontSmall->FontSize ? g_uiFontSmall : g_uiFont; }
+
+void setUiStyle(bool java, int guiScale) { g_wantedStyle = {java, java ? guiScale : 0}; }
 long long msSinceWin32Mouse() { return steadyMs() - g_win32MouseAt.load(); }
 long long msSinceWin32Key() { return steadyMs() - g_win32KeyAt.load(); }
 

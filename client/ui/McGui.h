@@ -1,5 +1,6 @@
 #pragma once
-// Minecraft-style widgets (in the look of Bedrock's OreUI screens) for the WorldAtlas screens: buttons, text fields, option
+// Minecraft-style widgets for the WorldAtlas screens, in the look of Bedrock's Ore UI screens or
+// (a setting) of Java Edition's: buttons, text fields, option
 // buttons that cycle through values, sliders, dropdown / right-click menus and
 // tooltips, all measured in GUI pixels like Minecraft's own screens. Own drawings
 // in the look of the vanilla game, used to lay the screens out the way Xaero's
@@ -17,16 +18,23 @@
 namespace atlas::client::mc {
 
 // Size of one GUI pixel on screen. `setting` 0 picks it from the screen size.
-void  beginFrame(int setting);
+// `java`: draw like Java Edition instead of Ore UI.
+void  beginFrame(int setting, bool java);
+bool  isJava();
 float u();
-// The UI font and its size (one Minecraft text line is 9 GUI pixels).
-ImFont* font();
+// The UI font for a text size (0: the UI one) and that size (one Minecraft text line is 9 GUI pixels).
+ImFont* font(float size = 0);
 float   fontSize();
 ImVec2  textSize(char const* text, float size = 0);
 // The text size (`size`, or the UI one) made smaller, down to 70 %, until `text` fits in `width`.
 float fitSize(char const* text, float width, float size = 0);
 // Text with Minecraft's drop shadow; `centred` centres it on pos.x.
 void text(ImDrawList* dl, ImVec2 pos, ImU32 color, char const* text, bool centred = false, float size = 0);
+
+// Smaller text on the minimap and the map's markings.
+float  hudSize();
+ImVec2 hudTextSize(char const* text);
+void   hudText(ImDrawList* dl, ImVec2 pos, ImU32 color, char const* text);
 
 // A full-screen window for a screen; widgets go between begin and end.
 bool beginScreen(char const* id, bool dim = true);

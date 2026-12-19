@@ -1,10 +1,11 @@
 format = 4
 id = "github.com/liNoyn/WorldAtlas"
-version = "0.2.0"
+version = "0.3.0"
 
 [info]
 name = "WorldAtlas"
 description = "World map and minimap for LeviLamina, with an optional server mod that shares a map of the whole world and player positions."
+logo = "https://raw.githubusercontent.com/liNoyn/WorldAtlas/main/assets/icon.png"
 tags = ["platform:levilamina", "type:mod", "map", "minimap", "waypoint", "utility"]
 
 # One entry per side: the client mod for the game, the server mod for BDS.

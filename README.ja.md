@@ -2,9 +2,11 @@
   <a href="README.md">English</a> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 
+<p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas"></p>
+
 # WorldAtlas for LeviLamina
 
-**Version 0.2.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.3.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 Minecraft 統合版 (Bedrock Edition) 向けのワールドマップとミニマップです。LeviLamina のクライアント MOD で、サーバー MOD も任意で使えます。
 サーバー MOD を入れると、サーバーがワールドの保存データから地図を描いて配るので、行ったことのない場所や
@@ -33,7 +35,7 @@ Minecraft 統合版 (Bedrock Edition) 向けのワールドマップとミニマ
 - **ウェイポイント**: 作成、編集、非表示、絞り込み、テレポート。地図のほか、ワールド内にも名前と距離を表示します。
   着くと消える一時ウェイポイントと、死亡地点の自動記録もあります。
 - **足跡**: 最近歩いた道を表示します。
-- **設定画面**: スイッチ、スライダー、プルダウンを Ore UI 風に並べた画面です。
+- **UI のスタイル**: 画面の見た目を Ore UI 風と Java 版風から選べます。Java 版風では、灰色の石のボタンとドット文字になります。
 - **言語**: 英語、日本語、簡体字中国語。ゲームの言語に合わせて切り替わり、自分で選ぶこともできます。
 
 サーバーに WorldAtlasServer があるとき:
@@ -76,7 +78,7 @@ LeviLamina 26.60.8 (クライアント) と、Bedrock Dedicated Server 1.26.60.6
 | 洞窟モード / 洞窟の高さ | `C` / `PageUp`、`PageDown` |
 | 閉じる | `Esc` |
 
-設定は、地図の左上の歯車から開きます。言語の設定はその画面の一番下にあります。
+設定は、地図の左上の歯車から開きます。言語と UI のスタイルの設定は、その画面の一番下にあります。
 「自動」ではゲームの言語を使い、対応していない言語のときは英語になります。
 地図、ウェイポイント、設定は `mods/WorldAtlas/data/` に保存されます。
 

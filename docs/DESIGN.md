@@ -131,6 +131,12 @@ Bits 8 to 15 of the Hello flags hold the language of the client's screens: 0 = n
 - Letters and kana come from Yu Gothic, and the remaining Chinese characters from Microsoft YaHei. In Chinese, YaHei comes first
   for the characters both have, so the font atlas is rebuilt when the language changes to or from Chinese.
 - Text that does not fit a button or a row is drawn smaller, down to 70 %.
+- `McGui` draws every screen in one of two styles (`uiStyle` in `settings.json`: `oreui` or `java`). In the Java style an
+  option is one button with "name: value" on it.
+- The Java style's letters are baked at whole multiples of a font pixel (`gfx/PixelFont`), so the font atlas is also rebuilt
+  when the style or the GUI size changes. Latin letters are read at run time from the game's own
+  `data/fonts/Mojangles.ttf`; Japanese and Chinese ones are the bitmaps inside MS Gothic and SimSun. No font is shipped
+  with the mod. Without Mojangles the Java style uses the Ore UI letters.
 - The overlay is drawn with Dear ImGui through a DirectX 11 / 12 present hook. All screens and icons are WorldAtlas' own drawings.
 
 ## 6. Tests
