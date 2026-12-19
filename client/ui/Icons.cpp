@@ -102,25 +102,4 @@ void draw(ImDrawList* dl, Kind kind, ImVec2 c, float size, ImU32 color) {
     drawOne(dl, kind, c, size, color);
 }
 
-void compass(ImDrawList* dl, ImVec2 c, float s, ImU32 col) {
-    float const  h    = s * 0.5f;
-    ImFont*      font = ImGui::GetFont();
-    float const  fs   = s * 0.36f;
-    // two crossing strokes, slightly rotated like a hand-drawn rose
-    for (int pass = 0; pass < 2; ++pass) {
-        ImU32  cc = pass ? col : kShadow;
-        ImVec2 o  = pass ? ImVec2{0, 0} : ImVec2{1.5f, 1.5f};
-        dl->AddLine({c.x - h * 0.15f + o.x, c.y - h * 0.62f + o.y}, {c.x + h * 0.15f + o.x, c.y + h * 0.62f + o.y}, cc, 2.0f);
-        dl->AddLine({c.x - h * 0.62f + o.x, c.y + h * 0.15f + o.y}, {c.x + h * 0.62f + o.x, c.y - h * 0.15f + o.y}, cc, 2.0f);
-    }
-    auto letter = [&](char const* t, ImVec2 p) {
-        ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, t);
-        shadowText(dl, font, fs, {p.x - ts.x * 0.5f, p.y - ts.y * 0.5f}, col, t);
-    };
-    letter("N", {c.x - h * 0.15f, c.y - h * 0.85f});
-    letter("S", {c.x + h * 0.15f, c.y + h * 0.85f});
-    letter("W", {c.x - h * 0.85f, c.y + h * 0.15f});
-    letter("E", {c.x + h * 0.85f, c.y - h * 0.15f});
-}
-
 } // namespace atlas::client::icon

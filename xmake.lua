@@ -32,7 +32,7 @@ end
 -- LeviLamina 26.60 headers need the clang frontend.
 set_toolchains("clang-cl")
 
-local mod_version = "0.3.0"
+local mod_version = "0.3.1"
 
 local function mod_flags()
     -- Keep the build folder's path out of the DLL.

@@ -44,7 +44,7 @@ struct Settings {
     // Cave mode: 0 off, 1 automatic (under a roof), 2 always
     int  caveMode        = 1;
     int  waypointStyle   = 0; // 0 pennant, 1 stepped pennant, 2 square
-    int  compassStyle    = 5; // 0 rose, 1 needle, 2 arrow, 3 cross, 4 image file, 5 hidden (as Xaero's World Map)
+    int  compassStyle    = 3; // 0 needle, 1 arrow, 2 cross, 3 hidden (as Xaero's World Map)
     int  guiScale        = 0; // size of the Minecraft-style screens: 0 auto, 1-6 GUI pixels
     bool javaStyle       = false; // the look of the screens: Java Edition's, or Bedrock's Ore UI ("uiStyle" in the file)
     bool playerFaces     = true;

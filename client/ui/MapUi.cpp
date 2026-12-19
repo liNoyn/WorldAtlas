@@ -184,7 +184,6 @@ MapUi& MapUi::instance() {
 
 void MapUi::setDataRoot(std::filesystem::path root) {
     mDataRoot = std::move(root);
-    pixel::setCompassImage(mDataRoot / "compass.png");
     mSettings.load(mDataRoot / "settings.json");
 }
 
@@ -1103,10 +1102,9 @@ void MapUi::drawWorldMap() {
     // ---- buttons: settings top left, map buttons down the right edge (Xaero's places) ----
     // the same thin line icons as the bottom left, mirrored down the right edge
     if (iconButton("##gear", icon::Kind::Gear, {B * 0.9f, B * 0.9f}, B, tr(Str::Settings), true, false, true)) mSettingsOpen = true;
-    if (mSettings.compassStyle != 5) {
-        float const cs   = mSettings.compassStyle == 0 || mSettings.compassStyle == 4 ? ipx + 1.5f : ipx + 1;
-        bool const  rose = mSettings.compassStyle == 0;
-        pixel::compass(dl, rose ? ImVec2{ds.x - cs * 27, cs * 27} : ImVec2{ds.x - cs * 26, cs * 25}, cs, mSettings.compassStyle);
+    if (mSettings.compassStyle != 3) {
+        float const cs = ipx + 1;
+        pixel::compass(dl, {ds.x - cs * 26, cs * 25}, cs, mSettings.compassStyle);
     }
     auto const feat = client.features();
     {
@@ -1880,7 +1878,7 @@ void MapUi::drawSettings() {
         ImVec2 const sz{bw, bh};
         char const* const slopes[] = {tr(Str::Off), "2D", "3D"};
         char const* const cave[]   = {tr(Str::Off), tr(Str::Auto), tr(Str::On)};
-        char const* const compass[] = {tr(Str::CompassRose), tr(Str::CompassNeedle), tr(Str::CompassArrow), tr(Str::CompassCross), tr(Str::CompassImage), tr(Str::CompassNone)};
+        char const* const compass[] = {tr(Str::CompassNeedle), tr(Str::CompassArrow), tr(Str::CompassCross), tr(Str::CompassNone)};
         char const* const wpStyle[] = {tr(Str::StylePennant), tr(Str::StyleStepped), tr(Str::Square)};
         char const* const gui[]     = {tr(Str::Auto), "1", "2", "3", "4", "5", "6"};
         static constexpr std::uint32_t kArrow[] = {0xE53935, 0x43A047, 0x1E88E5, 0xFDD835, 0x8E24AA, 0xFFFFFF, 0x202020};
@@ -1915,8 +1913,7 @@ void MapUi::drawSettings() {
                 c                    = true;
             }
         }
-        c |= mc::cycle("##compass", tr(Str::Compass), mSettings.compassStyle, compass, at(), sz,
-                       tr(Str::CompassTip));
+        c |= mc::cycle("##compass", tr(Str::Compass), mSettings.compassStyle, compass, at(), sz);
         c |= mc::cycle("##wpstyle", tr(Str::WaypointStyle), mSettings.waypointStyle, wpStyle, at(), sz);
         c |= mc::slider("##wpscale", tr(Str::WaypointSize), mSettings.waypointScale, 0.5f, 3.0f, "%.1fx", at(), sz);
         c |= mc::toggle("##death", tr(Str::RecordDeaths), mSettings.deathpoints, at(), sz);

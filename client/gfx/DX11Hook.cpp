@@ -277,18 +277,7 @@ void loadFonts() {
     if (ja.data.empty()) std::swap(ja, zh);
     auto& first  = g_fontsChinese ? zh : ja;
     auto& second = g_fontsChinese ? ja : zh;
-    if (addFont(ja, first, second, 17.0f, ranges.Data)) {
-        // serif capitals for the compass rose
-        for (char const* serif : {"C:\\Windows\\Fonts\\georgiab.ttf", "C:\\Windows\\Fonts\\timesbd.ttf", "C:\\Windows\\Fonts\\yumindb.ttf"}) {
-            std::error_code ec;
-            if (std::filesystem::exists(serif, ec)) {
-                io.Fonts->AddFontFromFileTTF(serif, 40.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
-                break;
-            }
-        }
-    } else {
-        io.Fonts->AddFontDefault();
-    }
+    if (!addFont(ja, first, second, 17.0f, ranges.Data)) io.Fonts->AddFontDefault();
     std::vector<unsigned char> gameFont;
     PixelFont                  pixel, pixelSmall;
     if (g_fontsStyle.java) {

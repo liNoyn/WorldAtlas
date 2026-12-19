@@ -57,7 +57,12 @@ void Settings::load(std::filesystem::path file) {
         field(j, "caveMode", caveMode);
         field(j, "waypointStyle", waypointStyle);
         // UI v2 (Minecraft-style screens): the compass starts hidden once
-        if (j.value("ui", 1) >= 2) field(j, "compassStyle", compassStyle);
+        if (j.value("ui", 1) >= 2) {
+            int old = 0; // up to 0.3.0: 1 needle, 2 arrow, 3 cross; 0 (rose) and 4 (image file) are gone, 5 = hidden
+            field(j, "compassStyle", old);
+            if (old >= 1 && old <= 3) compassStyle = old - 1;
+            field(j, "compass", compassStyle);
+        }
         field(j, "guiScale", guiScale);
         field(j, "playerFaces", playerFaces);
         javaStyle = j.value("uiStyle", std::string()) == "java";
@@ -77,7 +82,7 @@ void Settings::load(std::filesystem::path file) {
     cameraFov      = std::clamp(cameraFov, 0, 150);
     caveMode     = std::clamp(caveMode, 0, 2);
     waypointStyle = std::clamp(waypointStyle, 0, 2);
-    compassStyle  = std::clamp(compassStyle, 0, 5);
+    compassStyle  = std::clamp(compassStyle, 0, 3);
     guiScale      = std::clamp(guiScale, 0, 6);
     slopes       = std::clamp(slopes, 0, 2);
     waypointScale = std::clamp(waypointScale, 0.5f, 3.0f);
@@ -95,7 +100,7 @@ void Settings::save() const {
                      {"showPlayers", showPlayers},   {"showWaypoints", showWaypoints}, {"showReplayAreas", showReplayAreas},
                      {"showBiome", showBiome},       {"arrowColor", arrowColor},       {"minimap", minimap},
                      {"minimapSize", minimapSize},   {"minimapScale", minimapScale},   {"minimapCoords", minimapCoords}, {"minimapCorner", minimapCorner}, {"minimapShape", minimapShape}, {"minimapChunkGrid", minimapChunkGrid}, {"localMap", localMap},
-                     {"deathpoints", deathpoints},   {"waypointsInMini", waypointsInMini}, {"worldWaypoints", worldWaypoints}, {"worldWpMaxDist", worldWpMaxDist}, {"worldWpScale", worldWpScale}, {"cameraFov", cameraFov}, {"caveMode", caveMode}, {"playerFaces", playerFaces}, {"waypointStyle", waypointStyle}, {"compassStyle", compassStyle}, {"guiScale", guiScale}, {"uiStyle", javaStyle ? "java" : "oreui"}, {"language", langCode(language)}, {"ui", 2},
+                     {"deathpoints", deathpoints},   {"waypointsInMini", waypointsInMini}, {"worldWaypoints", worldWaypoints}, {"worldWpMaxDist", worldWpMaxDist}, {"worldWpScale", worldWpScale}, {"cameraFov", cameraFov}, {"caveMode", caveMode}, {"playerFaces", playerFaces}, {"waypointStyle", waypointStyle}, {"compass", compassStyle}, {"guiScale", guiScale}, {"uiStyle", javaStyle ? "java" : "oreui"}, {"language", langCode(language)}, {"ui", 2},
                      {"depthShading", depthShading}, {"biomeBlend", biomeBlend}, {"showArrow", showArrow}, {"showZoom", showZoom},
                      {"cursorCoords", cursorCoords}, {"footsteps", footsteps}, {"waypointScale", waypointScale}};
     std::error_code ec;

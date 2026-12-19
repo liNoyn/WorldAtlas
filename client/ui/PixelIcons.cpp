@@ -10,13 +10,6 @@
 
 #include <backends/imgui_impl_dx11.h>
 
-#define STB_IMAGE_STATIC
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
-#include <stb/stb_image.h>
-
-#include <filesystem>
-
 namespace atlas::client::pixel {
 
 namespace {
@@ -66,142 +59,6 @@ constexpr std::array<std::array<std::string_view, 7>, 4> kLetters{{
 constexpr int kAtlasW = 256, kAtlasH = 32;
 
 ID3D11ShaderResourceView* g_atlas = nullptr;
-ID3D11ShaderResourceView* g_customCompass = nullptr;
-std::filesystem::path     g_customFile;
-bool                      g_customTried = false;
-int                       g_customW = 0, g_customH = 0;
-
-bool loadCustomCompass() {
-    if (g_customCompass) return true;
-    if (g_customTried || g_customFile.empty() || !gfx::device()) return false;
-    g_customTried = true;
-    int   w = 0, h = 0, n = 0;
-    auto* px = stbi_load(g_customFile.string().c_str(), &w, &h, &n, 4);
-    if (!px) return false;
-    D3D11_TEXTURE2D_DESC desc{};
-    desc.Width = static_cast<UINT>(w);
-    desc.Height = static_cast<UINT>(h);
-    desc.MipLevels = desc.ArraySize = 1;
-    desc.Format           = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1;
-    desc.Usage            = D3D11_USAGE_IMMUTABLE;
-    desc.BindFlags        = D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA init{px, static_cast<UINT>(w * 4), 0};
-    ID3D11Texture2D*       tex = nullptr;
-    if (SUCCEEDED(gfx::device()->CreateTexture2D(&desc, &init, &tex))) {
-        gfx::device()->CreateShaderResourceView(tex, nullptr, &g_customCompass);
-        tex->Release();
-    }
-    stbi_image_free(px);
-    g_customW = w;
-    g_customH = h;
-    return g_customCompass != nullptr;
-}
-
-ImFont* serifFont() {
-    auto& fonts = ImGui::GetIO().Fonts->Fonts;
-    return fonts.Size > 1 ? fonts[1] : fonts[0];
-}
-
-// An ornamental compass rose drawn for WorldAtlas, in white: a ring of scrolls and
-// leaves, a double ring with ticks, an inner double ring, an eight-pointed star with
-// lit and shaded halves, a large centre disc, and serif N/E/S/W outside.
-void compassRose(ImDrawList* dl, ImVec2 c, float R) {
-    constexpr float kPi    = 3.14159265f;
-    ImU32 const     white  = IM_COL32(250, 250, 250, 255);
-    ImU32 const     soft   = IM_COL32(236, 236, 236, 235);
-    ImU32 const     shade  = IM_COL32(196, 196, 200, 255);
-    ImU32 const     shadow = IM_COL32(0, 0, 0, 110);
-    float const     lw     = std::max(1.0f, R * 0.018f); // thin line width
-    auto at  = [&](float ang, float r) { return ImVec2{c.x + std::sin(ang) * r, c.y - std::cos(ang) * r}; };
-    auto off = [](ImVec2 v, float o) { return ImVec2{v.x + o, v.y + o}; };
-
-    // ---- ring of scrolls and leaves (broken where the four long points pass) ----
-    auto scroll = [&](float ang, float dir, ImU32 col, float o) {
-        // a spiral curling inwards, starting on the band and turning `dir` (+1 / -1)
-        ImVec2 base = at(ang, R * 0.98f);
-        float  rs   = R * 0.10f;
-        ImVec2 ctr  = at(ang + dir * 0.06f, R * 0.98f);
-        for (int i = 0; i <= 22; ++i) {
-            float  t  = static_cast<float>(i) / 22.0f;
-            float  th = ang + dir * (kPi * 0.5f + t * 3.4f * kPi);
-            float  rr = rs * (1.0f - t * 0.82f);
-            ImVec2 q{ctr.x + std::sin(th) * rr + o, ctr.y - std::cos(th) * rr + o};
-            dl->PathLineTo(i == 0 ? off(base, o) : q);
-        }
-        dl->PathStroke(col, 0, lw * 1.4f);
-    };
-    auto leaf = [&](float ang, float dir, float len, float r, ImU32 col, float o) {
-        // a curved teardrop lying along the band
-        ImVec2 p0 = at(ang, r), p1 = at(ang + dir * len, r * 1.02f);
-        ImVec2 out = at(ang + dir * len * 0.5f, r + R * 0.13f), in = at(ang + dir * len * 0.5f, r - R * 0.02f);
-        dl->PathLineTo(off(p0, o));
-        dl->PathBezierQuadraticCurveTo(off(out, o), off(p1, o), 10);
-        dl->PathBezierQuadraticCurveTo(off(in, o), off(p0, o), 10);
-        dl->PathFillConcave(col);
-    };
-    for (int pass = 0; pass < 2; ++pass) {
-        ImU32 const col = pass ? soft : shadow;
-        float const o   = pass ? 0.0f : 1.5f;
-        for (int q = 0; q < 4; ++q) {
-            float const q0 = q * kPi / 2;
-            // three motifs per quarter, mirrored either side of the diagonal
-            for (int m = 0; m < 4; ++m) {
-                float a1 = q0 + 0.17f + m * 0.41f;
-                if (m == 3) a1 = q0 + kPi / 2 - 0.17f;
-                float dir = (m % 2) ? -1.0f : 1.0f;
-                scroll(a1, dir, col, o);
-                leaf(a1 + dir * 0.11f, dir, 0.30f, R * 1.03f, col, o);
-                leaf(a1 - dir * 0.06f, -dir, 0.20f, R * 0.90f, col, o);
-                leaf(a1 + dir * 0.18f, dir, 0.14f, R * 1.12f, col, o);
-            }
-        }
-    }
-
-    // ---- rings and ticks ----
-    for (int pass = 0; pass < 2; ++pass) {
-        ImU32 const col = pass ? white : shadow;
-        ImVec2 const cc = pass ? c : off(c, 1.5f);
-        dl->AddCircle(cc, R * 0.84f, col, 96, lw * 1.6f);
-        dl->AddCircle(cc, R * 0.70f, col, 96, lw * 1.2f);
-        for (int i = 0; i < 40; ++i) {
-            float a  = (i + 0.5f) * 2 * kPi / 40;
-            ImVec2 p0 = at(a, R * 0.73f), p1 = at(a, R * 0.80f);
-            dl->AddLine(pass ? p0 : off(p0, 1.5f), pass ? p1 : off(p1, 1.5f), col, lw * 1.3f);
-        }
-        dl->AddCircle(cc, R * 0.42f, col, 72, lw * 1.6f);
-        dl->AddCircle(cc, R * 0.36f, col, 72, lw);
-        dl->AddCircle(cc, R * 0.32f, col, 72, lw * 0.8f);
-    }
-
-    // ---- the star ----
-    auto point = [&](float ang, float len, float half, ImU32 lit, ImU32 dark) {
-        ImVec2 tip = at(ang, len), l = at(ang - kPi / 2, half), r = at(ang + kPi / 2, half);
-        dl->AddTriangleFilled(off(tip, 2), off(l, 2), off(r, 2), shadow);
-        dl->AddTriangleFilled(tip, l, c, lit);
-        dl->AddTriangleFilled(tip, c, r, dark);
-        dl->AddLine(tip, c, IM_COL32(150, 150, 155, 200), std::max(1.0f, lw * 0.6f));
-    };
-    for (int i = 0; i < 4; ++i) point(kPi / 4 + i * kPi / 2, R * 0.66f, R * 0.075f, white, shade);
-    for (int i = 0; i < 4; ++i) point(i * kPi / 2, R * 1.08f, R * 0.105f, white, shade);
-    dl->AddCircleFilled(off(c, 2), R * 0.17f, shadow, 40);
-    dl->AddCircleFilled(c, R * 0.17f, IM_COL32(226, 226, 230, 255), 40);
-    dl->AddCircle(c, R * 0.17f, white, 40, lw * 1.4f);
-
-    // ---- serif letters well outside ----
-    ImFont*     font = serifFont();
-    float const fs   = R * 0.40f;
-    auto letter = [&](char const* t, float ang) {
-        ImVec2 pp = at(ang, R * 1.42f);
-        ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, t);
-        dl->AddText(font, fs, {pp.x - ts.x * 0.5f + 2, pp.y - ts.y * 0.5f + 2}, shadow, t);
-        dl->AddText(font, fs, {pp.x - ts.x * 0.5f, pp.y - ts.y * 0.5f}, white, t);
-    };
-    letter("N", 0);
-    letter("E", kPi / 2);
-    letter("S", kPi);
-    letter("W", 3 * kPi / 2);
-}
 ID3D11SamplerState*       g_point = nullptr;
 
 void pointSampler(ImDrawList const*, ImDrawCmd const*) {
@@ -271,23 +128,6 @@ void draw(ImDrawList* dl, icon::Kind kind, ImVec2 c, float px, ImU32 color) {
 }
 
 void compass(ImDrawList* dl, ImVec2 c, float px, int style) {
-    if (style == 0) {
-        compassRose(dl, c, std::max(1.0f, px) * 15.0f);
-        return;
-    }
-    if (style == 4) {
-        if (loadCustomCompass()) {
-            float const size = std::max(1.0f, px) * 38.0f;
-            float const k    = size / static_cast<float>(std::max(g_customW, g_customH));
-            float const w = g_customW * k, h = g_customH * k;
-            dl->AddImage(reinterpret_cast<ImTextureID>(g_customCompass), {c.x - w * 0.5f, c.y - h * 0.5f}, {c.x + w * 0.5f, c.y + h * 0.5f});
-            return;
-        }
-        style = 0; // no image: the rose
-        compassRose(dl, c, std::max(1.0f, px) * 15.0f);
-        return;
-    }
-    style = style == 1 ? 0 : style == 2 ? 1 : 2; // the older designs below use 0 needle, 1 arrow, 2 cross
     px = std::max(1.0f, std::floor(px));
     c  = {std::round(c.x), std::round(c.y)};
     ImU32 const white = IM_COL32(245, 245, 245, 255), shadow = IM_COL32(70, 70, 70, 220), red = IM_COL32(229, 57, 53, 255);
@@ -353,15 +193,7 @@ void compass(ImDrawList* dl, ImVec2 c, float px, int style) {
     letters(false);
 }
 
-void setCompassImage(std::filesystem::path file) {
-    g_customFile  = std::move(file);
-    g_customTried = false;
-}
-
 void release() {
-    if (g_customCompass) g_customCompass->Release();
-    g_customCompass = nullptr;
-    g_customTried   = false;
     if (g_atlas) g_atlas->Release();
     if (g_point) g_point->Release();
     g_atlas = nullptr;
