@@ -37,6 +37,7 @@ void Settings::load(std::filesystem::path file) {
         field(j, "waterOpacity", waterOpacity);
         field(j, "showPlayers", showPlayers);
         field(j, "showWaypoints", showWaypoints);
+        field(j, "beous", beous);
         field(j, "showReplayAreas", showReplayAreas);
         field(j, "showBiome", showBiome);
         field(j, "arrowColor", arrowColor);
@@ -97,7 +98,7 @@ void Settings::resetDefaults() {
 void Settings::save() const {
     if (mFile.empty()) return;
     nlohmann::json j{{"chunkGrid", chunkGrid},       {"slopes", slopes}, {"waterOpacity", waterOpacity},
-                     {"showPlayers", showPlayers},   {"showWaypoints", showWaypoints}, {"showReplayAreas", showReplayAreas},
+                     {"showPlayers", showPlayers},   {"showWaypoints", showWaypoints}, {"beous", beous}, {"showReplayAreas", showReplayAreas},
                      {"showBiome", showBiome},       {"arrowColor", arrowColor},       {"minimap", minimap},
                      {"minimapSize", minimapSize},   {"minimapScale", minimapScale},   {"minimapCoords", minimapCoords}, {"minimapCorner", minimapCorner}, {"minimapShape", minimapShape}, {"minimapChunkGrid", minimapChunkGrid}, {"localMap", localMap},
                      {"deathpoints", deathpoints},   {"waypointsInMini", waypointsInMini}, {"worldWaypoints", worldWaypoints}, {"worldWpMaxDist", worldWpMaxDist}, {"worldWpScale", worldWpScale}, {"cameraFov", cameraFov}, {"caveMode", caveMode}, {"playerFaces", playerFaces}, {"waypointStyle", waypointStyle}, {"compass", compassStyle}, {"guiScale", guiScale}, {"uiStyle", javaStyle ? "java" : "oreui"}, {"language", langCode(language)}, {"ui", 2},

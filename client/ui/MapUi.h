@@ -101,6 +101,8 @@ private:
     void drawReplayDialog();
     void selBounds(int c[4]) const; // the area being picked, in chunks
     void openReplayDialog();
+    // Turned on in the settings, and the server says it has Beous.
+    [[nodiscard]] bool beousOn() const;
     void cancelReplaySelect() { mReplaySelect = mHasSel = false, mSelDrag = 0; }
     void drawToasts(float y);
     void drawTerrain(ImDrawList* dl, float x0, float y0, float x1, float y1, double cx, double cz, float scale, int dim, int layer, bool request);

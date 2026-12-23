@@ -6,7 +6,7 @@
 
 <p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas for LeviLamina"></p>
 
-**Version 0.3.1** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.3.2** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 A world map and minimap for Minecraft Bedrock Edition, built as a LeviLamina client mod with an optional server mod.
 With the server mod, the server draws the map from the saved world and shares it, so players can also see
@@ -44,7 +44,7 @@ With WorldAtlasServer on the server:
 - **Other players** with their skin's face, their position and direction.
 - **Shared waypoints** for everyone on the server, and sharing a place in chat.
 - **Teleport** from the map to a place or a player (operators only by default).
-- **Beous recording**: if the Beous replay mod is installed on the server, pick an area or place a camera on the map and start recording.
+- **Beous recording**: if the Beous replay mod is installed on the server, turn on **Beous recording** in the settings, then pick an area or place a camera on the map and start recording. The setting only appears on servers that have Beous, and is off at first.
 
 ## Installation
 

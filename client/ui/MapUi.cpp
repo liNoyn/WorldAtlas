@@ -497,6 +497,7 @@ void MapUi::frame() {
     if (mMapOpen) drawWorldMap();
     if (mSettingsOpen) drawSettings();
     if (mHelpOpen) drawHelp();
+    if ((mReplaySelect || mReplay.open) && !beousOn()) mReplay.open = false, cancelReplaySelect(); // turned off, or left the server
     if (mReplay.open) drawReplayDialog();
     if (mEditor.open) drawEditor();
     if (!mMapOpen) drawToasts(io.DisplaySize.y * 0.12f);
@@ -720,7 +721,7 @@ void MapUi::drawWorldMap() {
 
     // Beous replay areas
     std::string hoveredReplay;
-    if (mSettings.showReplayAreas) {
+    if (mSettings.showReplayAreas && beousOn()) {
         for (auto const& a : client.replayAreas()) {
             if (a.dim != mView.dim) continue;
             ImVec2 p0 = toScreen(a.x1, a.z1), p1 = toScreen(a.x2 + 1.0, a.z2 + 1.0);
@@ -1041,7 +1042,7 @@ void MapUi::drawWorldMap() {
                     mView.cz         = mCtxZ + 0.5;
                     mView.followSelf = false;
                 }
-                if (client.features() & proto::FeatureReplay) {
+                if (beousOn()) {
                     mc::menuSeparator();
                     if (mc::menuItem(tr(Str::BeousPickArea))) {
                         mReplaySelect = true, mReplayCam = false, mHasSel = false;
@@ -1120,8 +1121,7 @@ void MapUi::drawWorldMap() {
             mSettings.showPlayers = !mSettings.showPlayers;
             mSettings.save();
         }
-        if (rb("##replay", icon::Kind::Camera, (feat & proto::FeatureReplay) ? tr(Str::BeousButton) : tr(Str::BeousMissing),
-               (feat & proto::FeatureReplay) != 0, mReplaySelect)) {
+        if (beousOn() && rb("##replay", icon::Kind::Camera, tr(Str::BeousButton), true, mReplaySelect)) {
             if (mReplaySelect) cancelReplaySelect();
             else mReplaySelect = true, mHasSel = false, mReplayCam = false;
         }
@@ -1209,7 +1209,7 @@ void MapUi::drawWorldMap() {
             mc::menuItem(line, false);
             std::snprintf(line, sizeof(line), tr(Str::SharedCount), client.sharedWaypoints().size());
             mc::menuItem(line, false);
-            if (feat & proto::FeatureReplay) {
+            if (beousOn()) {
                 std::snprintf(line, sizeof(line), tr(Str::RecordingCount), client.replayAreas().size());
                 mc::menuItem(line, false);
             }
@@ -1767,6 +1767,8 @@ void MapUi::selBounds(int c[4]) const {
     else std::copy(std::begin(mSelC), std::end(mSelC), c);
 }
 
+bool MapUi::beousOn() const { return mSettings.beous && (AtlasClient::instance().features() & proto::FeatureReplay) != 0; }
+
 void MapUi::openReplayDialog() {
     auto& client = AtlasClient::instance();
     int   c[4];
@@ -1902,7 +1904,6 @@ void MapUi::drawSettings() {
         c |= mc::toggle("##players", tr(Str::Players), mSettings.showPlayers, at(), sz);
         c |= mc::toggle("##faces", tr(Str::PlayerFaces), mSettings.playerFaces, at(), sz);
         c |= mc::toggle("##wps", tr(Str::Waypoints), mSettings.showWaypoints, at(), sz);
-        c |= mc::toggle("##replays", tr(Str::ReplayAreas), mSettings.showReplayAreas, at(), sz);
         c |= mc::toggle("##arrow", tr(Str::OwnArrow), mSettings.showArrow, at(), sz);
         {
             int cur = 0;
@@ -1917,6 +1918,10 @@ void MapUi::drawSettings() {
         c |= mc::cycle("##wpstyle", tr(Str::WaypointStyle), mSettings.waypointStyle, wpStyle, at(), sz);
         c |= mc::slider("##wpscale", tr(Str::WaypointSize), mSettings.waypointScale, 0.5f, 3.0f, "%.1fx", at(), sz);
         c |= mc::toggle("##death", tr(Str::RecordDeaths), mSettings.deathpoints, at(), sz);
+        if (AtlasClient::instance().features() & proto::FeatureReplay) { // only where the server has Beous
+            c |= mc::toggle("##beous", tr(Str::BeousTools), mSettings.beous, at(), sz, tr(Str::BeousToolsTip));
+            if (mSettings.beous) c |= mc::toggle("##replays", tr(Str::ReplayAreas), mSettings.showReplayAreas, at(), sz);
+        }
 
         heading(tr(Str::InWorldHead));
         c |= mc::toggle("##worldwp", tr(Str::InWorld), mSettings.worldWaypoints, at(), sz);

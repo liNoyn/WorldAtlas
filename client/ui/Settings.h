@@ -22,6 +22,7 @@ struct Settings {
     float         waterOpacity    = 1.0f;
     bool          showPlayers     = true;
     bool          showWaypoints   = true;
+    bool          beous           = false; // the Beous tools; only on servers that have it (MapUi::beousOn)
     bool          showReplayAreas = true;
     bool          showBiome       = true;
     std::uint32_t arrowColor      = 0xE53935;
@@ -30,7 +31,7 @@ struct Settings {
     int   minimapSize  = 0; // 0 = 20 % of the screen height
     float minimapScale = 1.0f;
     bool  minimapCoords = true;
-    int   minimapCorner = 0; // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
+    int   minimapCorner = 1; // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     int   minimapShape  = 0; // 0 square, 1 round
     bool  minimapChunkGrid = false;
     // Waypoints

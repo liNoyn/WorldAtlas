@@ -6,7 +6,7 @@
 
 <p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas for LeviLamina"></p>
 
-**Version 0.3.1** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.3.2** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 Minecraft 統合版 (Bedrock Edition) 向けのワールドマップとミニマップです。LeviLamina のクライアント MOD で、サーバー MOD も任意で使えます。
 サーバー MOD を入れると、サーバーがワールドの保存データから地図を描いて配るので、行ったことのない場所や
@@ -44,7 +44,7 @@ Minecraft 統合版 (Bedrock Edition) 向けのワールドマップとミニマ
 - **他のプレイヤー**の位置と向きを、スキンの顔で表示します。
 - **共有ウェイポイント**をサーバーの全員に見せたり、場所をチャットで共有したりできます。
 - **テレポート**: 地図から場所やプレイヤーの所へ移動できます (初期設定では OP のみ)。
-- **Beous の録画**: サーバーにリプレイ MOD の Beous があれば、地図で範囲を選ぶかカメラを置いて録画を始められます。
+- **Beous の録画**: サーバーにリプレイ MOD の Beous があれば、設定の「Beous 録画」をオンにすると、地図で範囲を選ぶかカメラを置いて録画を始められます。この設定は Beous のあるサーバーでだけ出て、初期はオフです。
 
 ## 導入
 
