@@ -32,7 +32,7 @@ end
 -- LeviLamina 26.60 headers need the clang frontend.
 set_toolchains("clang-cl")
 
-local mod_version = "0.3.2"
+local mod_version = "0.3.3"
 
 local function mod_flags()
     -- Keep the build folder's path out of the DLL.
@@ -112,6 +112,12 @@ target("WorldAtlas")
     add_syslinks("user32", "d3d11", "d3d12", "dxgi")
     add_includedirs("client", "wire")
     add_files("client/**.cpp")
+    after_build(function (target)
+        -- the icon ModMenu shows in its list
+        local outdir = path.join(os.projectdir(), "bin", target:name())
+        os.mkdir(outdir)
+        os.cp(path.join(os.projectdir(), "assets", "icon.png"), outdir)
+    end)
 
 end
 

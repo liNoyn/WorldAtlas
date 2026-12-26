@@ -6,7 +6,7 @@
 
 <p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas for LeviLamina"></p>
 
-**Version 0.3.2** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.3.3** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 A world map and minimap for Minecraft Bedrock Edition, built as a LeviLamina client mod with an optional server mod.
 With the server mod, the server draws the map from the saved world and shares it, so players can also see
