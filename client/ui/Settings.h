@@ -47,7 +47,6 @@ struct Settings {
     int  waypointStyle   = 0; // 0 pennant, 1 stepped pennant, 2 square
     int  compassStyle    = 3; // 0 needle, 1 arrow, 2 cross, 3 hidden (as Xaero's World Map)
     int  guiScale        = 0; // size of the Minecraft-style screens: 0 auto, 1-6 GUI pixels
-    bool javaStyle       = false; // the look of the screens: Java Edition's, or Bedrock's Ore UI ("uiStyle" in the file)
     bool playerFaces     = true;
     Lang language        = Lang::Unknown; // Unknown = the game's; "auto" / "en" / "ja" / "zh" in the file
     // On servers without WorldAtlas: map the chunks the game loads around the player.

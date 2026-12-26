@@ -6,7 +6,7 @@
 
 <p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas for LeviLamina"></p>
 
-**Version 0.3.3** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.4.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 面向 Minecraft **基岩版**的世界地图与小地图，是一个 LeviLamina 客户端模组，并可选配服务端模组。
 安装服务端模组后，服务器会根据存档绘制地图并分享给玩家，因此没有去过的地方和其他玩家的位置也能看到。
@@ -31,8 +31,12 @@
 - **路径点**：创建、编辑、隐藏、筛选和传送。除地图外，也会在世界中显示名称和距离。
   另有到达后自动消失的临时路径点，并会自动记录死亡地点。
 - **足迹**：显示最近走过的路线。
-- **界面样式**：可以选择 Ore UI 风格或 Java 版风格。Java 版风格使用灰色石质按钮和像素字体。
+- **Java 版风格的界面**：使用灰色石质按钮和与游戏菜单相同的字体。
 - **语言**：英语、日语和简体中文。默认跟随游戏语言，也可以自行选择。
+- **与其他模组协作**：安装 [Harness](https://github.com/liNoyn/Harness) 后，地图颜色也会取自其他模组提供的方块图片
+  （约定 `harness.block-textures.v1`），并向其他模组公布按键，
+  其他模组也能查看和修改设置。WorldAtlas 不依赖 Harness。
+  按下 [ModMenu](https://github.com/liNoyn/ModMenu) 或 [ModMenuBE](https://github.com/AFAlimru/ModMenuBE) 的设置按钮，会打开 WorldAtlas 自己的设置界面，在标题画面也可以。
 
 服务器安装 WorldAtlasServer 时：
 

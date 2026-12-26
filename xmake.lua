@@ -32,7 +32,7 @@ end
 -- LeviLamina 26.60 headers need the clang frontend.
 set_toolchains("clang-cl")
 
-local mod_version = "0.3.3"
+local mod_version = "0.4.0"
 
 local function mod_flags()
     -- Keep the build folder's path out of the DLL.
@@ -109,8 +109,9 @@ target("WorldAtlas")
     mod_flags()
     add_deps("AtlasCore")
     add_packages("levilamina", "zlib", "nlohmann_json", "imgui", "minhook", "stb")
-    add_syslinks("user32", "d3d11", "d3d12", "dxgi")
-    add_includedirs("client", "wire")
+    add_syslinks("user32", "d3d11", "d3d12", "dxgi", "ole32", "windowscodecs")
+    add_includedirs("client", "wire", "third_party")
+    add_defines('WORLDATLAS_VERSION="' .. mod_version .. '"')
     add_files("client/**.cpp")
     after_build(function (target)
         -- the icon ModMenu shows in its list

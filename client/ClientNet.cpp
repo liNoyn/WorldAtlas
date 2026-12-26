@@ -2,6 +2,8 @@
 
 #include "AtlasClient.h"
 #include "AtlasPacket.h"
+#include "HarnessLink.h"
+#include "MenuLink.h"
 #include "game/GameColors.h"
 #include "game/LocalMap.h"
 #include "ui/MapUi.h"
@@ -15,6 +17,7 @@
 #include "ll/api/event/client/ClientJoinLevelEvent.h"
 #include "ll/api/event/input/KeyInputEvent.h"
 #include "ll/api/event/input/MouseInputEvent.h"
+#include "ll/api/event/render/UIRenderEvent.h"
 #include "ll/api/event/world/ClientLevelTickEvent.h"
 #include "ll/api/network/packet/Packet.h"
 #include "ll/api/service/TargetedBedrock.h"
@@ -52,7 +55,7 @@ public:
 };
 [[maybe_unused]] ClientAtlasHandler s_handler;
 
-ll::event::ListenerPtr g_join, g_exit, g_tick, g_key, g_mouse;
+ll::event::ListenerPtr g_join, g_exit, g_tick, g_key, g_mouse, g_ui;
 // The local player may be read for the camera only between a tick that saw it and
 // leaving the level (the render thread reads it).
 std::atomic<bool>      g_inLevel{false};
@@ -61,6 +64,13 @@ long long              nowUs() {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 bool                   g_wasCapturing = false;
+
+void followLanguage() {
+    try {
+        MapUi::instance().setGameLanguage(langFromCode(getI18n().getCurrentLanguage()->mCode.get()));
+    } catch (...) {
+    }
+}
 
 LocalPlayer snapshot(ClientInstance& ci) {
     LocalPlayer out;
@@ -192,12 +202,7 @@ bool installClientHooks() {
         g_lastTickUs = nowUs();
         // the game's language, before the first Hello and then about once a second
         static int langTick = 0;
-        if (langTick++ % 20 == 0) {
-            try {
-                MapUi::instance().setGameLanguage(langFromCode(getI18n().getCurrentLanguage()->mCode.get()));
-            } catch (...) {
-            }
-        }
+        if (langTick++ % 20 == 0) followLanguage();
         AtlasClient::instance().tick(snapshot(*ci));
         LocalMap::instance().tick(*ci, MapUi::instance().mapsWithoutServer());
         GameColors::instance().tick();
@@ -221,6 +226,16 @@ bool installClientHooks() {
         MapUi::instance().onMouse(button, data);
         // a button released while the map is open still reaches the game (no stuck mining)
         if (!(button >= 1 && button <= 3 && data == 0)) e.cancel();
+    });
+    g_ui = bus.emplaceListener<ll::event::AfterUIRenderEvent>([](ll::event::AfterUIRenderEvent&) { // also while the game is paused
+        if (!g_enabled) return;
+        static int frames = 0;
+        if (frames++ % 60 == 0) followLanguage(), harness_link::tick(); // on the title screen too, for what other mods show
+        if (menu_link::onFrame()) MapUi::instance().openSettings();
+        auto ci = ll::service::getClientInstance();
+        // opened on the title screen: closed when the game goes on to another one
+        if (ci && !ci->getLocalPlayer() && MapUi::instance().capturing() && ci->getTopScreenName() != "start_screen") MapUi::instance().onWorldLeft();
+        MapUi::instance().setGameMenuOpen(ci && !ci->getMouseGrabbed() && !MapUi::instance().capturing());
     });
     return g_join && g_exit && g_tick;
 }

@@ -1,6 +1,6 @@
 format = 4
 id = "github.com/liNoyn/WorldAtlas"
-version = "0.3.3"
+version = "0.4.0"
 
 [info]
 name = "WorldAtlas"
@@ -33,5 +33,6 @@ preserve = ["mods/WorldAtlasServer/config/", "mods/WorldAtlasServer/data/"]
 
 [[variants."".assets]]
 type = "zip"
-urls = ["https://github.com/liNoyn/WorldAtlas/releases/download/v{{version}}/WorldAtlasServer-{{version}}-server.zip"]
+# The server mod did not change since; releases without a server ZIP keep using this one.
+urls = ["https://github.com/liNoyn/WorldAtlas/releases/download/v0.3.3/WorldAtlasServer-0.3.3-server.zip"]
 place = [{ src = "WorldAtlasServer/", dest = "mods/WorldAtlasServer/" }]

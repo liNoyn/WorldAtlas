@@ -150,15 +150,10 @@ void releaseImGui() {
 }
 
 ImFont* g_uiFont       = nullptr;
-ImFont* g_uiFontSmall  = nullptr; // Java style: one GUI scale down, for texts that do not fit
+ImFont* g_uiFontSmall  = nullptr; // one GUI scale down, for texts that do not fit
 bool    g_fontsChinese = false; // the loaded fonts draw ideographs the Chinese way
 
-struct UiStyle {
-    bool java  = false;
-    int  scale = 0;
-    bool operator==(UiStyle const&) const = default;
-};
-UiStyle g_wantedStyle, g_fontsStyle; // set by the screens; the one the loaded fonts are for
+int     g_wantedScale = 0, g_fontsScale = 0; // set by the screens; the one the loaded fonts are for
 
 struct FontFile {
     std::vector<char> data;
@@ -217,7 +212,7 @@ ImFont* addFont(FontFile& latin, FontFile& first, FontFile& second, float size, 
     return font;
 }
 
-// A font of the Java style, its glyphs registered in the atlas and kept for paintPixelFont.
+// A font of pixel letters, its glyphs registered in the atlas and kept for paintPixelFont.
 struct PixelFont {
     ImFont*                 font = nullptr;
     int                     scale = 0;
@@ -258,7 +253,7 @@ void loadFonts() {
     io.IniFilename = nullptr;
     g_uiFont       = nullptr;
     g_uiFontSmall  = nullptr;
-    g_fontsStyle   = g_wantedStyle;
+    g_fontsScale   = g_wantedScale;
     g_fontsChinese = language() == Lang::Chinese;
     io.Fonts->Clear();
 
@@ -280,19 +275,19 @@ void loadFonts() {
     if (!addFont(ja, first, second, 17.0f, ranges.Data)) io.Fonts->AddFontDefault();
     std::vector<unsigned char> gameFont;
     PixelFont                  pixel, pixelSmall;
-    if (g_fontsStyle.java) {
+    if (g_fontsScale > 0) {
         wanted.AddRanges(io.Fonts->GetGlyphRangesDefault());
         ImVector<ImWchar> all;
         wanted.BuildRanges(&all);
         gameFont = readGameFont();
-        pixel    = addPixelFont(gameFont, g_fontsStyle.scale, all.Data);
+        pixel    = addPixelFont(gameFont, g_fontsScale, all.Data);
         g_uiFont = pixel.font;
-        if (g_fontsStyle.scale > 2) { // also on the minimap (mc::hudSize)
-            pixelSmall    = addPixelFont(gameFont, std::min(g_fontsStyle.scale - 1, 3), all.Data);
+        if (g_fontsScale > 2) { // also on the minimap (mc::hudSize)
+            pixelSmall    = addPixelFont(gameFont, std::min(g_fontsScale - 1, 3), all.Data);
             g_uiFontSmall = pixelSmall.font;
         }
     }
-    if (!g_uiFont) { // bold text for the Ore UI style, and when the game's font is not there
+    if (!g_uiFont && g_fontsScale > 0) { // the game's font is not there
         if (jaBold.data.empty()) std::swap(jaBold, zhBold);
         g_uiFont = addFont(jaBold, g_fontsChinese ? zhBold : jaBold, g_fontsChinese ? jaBold : zhBold, 36.0f, ranges.Data);
     }
@@ -359,7 +354,7 @@ bool initGraphics(IDXGISwapChain* swap) {
 
 void drawFrame(ID3D11RenderTargetView* rtv) {
     g_context->OMSetRenderTargets(1, &rtv, nullptr);
-    if (g_fontsStyle != g_wantedStyle || g_fontsChinese != (language() == Lang::Chinese)) { // another look, or the other ideographs first
+    if (g_fontsScale != g_wantedScale || g_fontsChinese != (language() == Lang::Chinese)) { // another look, or the other ideographs first
         loadFonts();
         ImGui_ImplDX11_InvalidateDeviceObjects(); // made again, with the new texture, by NewFrame
     }
@@ -459,7 +454,7 @@ void hookAt(void* target, Fn detour, ll::memory::FuncPtr& t, ll::memory::FuncPtr
 
 ImFont* uiFont(float size) { return g_uiFontSmall && size <= g_uiFontSmall->FontSize ? g_uiFontSmall : g_uiFont; }
 
-void setUiStyle(bool java, int guiScale) { g_wantedStyle = {java, java ? guiScale : 0}; }
+void setUiScale(int guiScale) { g_wantedScale = guiScale; }
 long long msSinceWin32Mouse() { return steadyMs() - g_win32MouseAt.load(); }
 long long msSinceWin32Key() { return steadyMs() - g_win32KeyAt.load(); }
 

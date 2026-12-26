@@ -66,7 +66,6 @@ void Settings::load(std::filesystem::path file) {
         }
         field(j, "guiScale", guiScale);
         field(j, "playerFaces", playerFaces);
-        javaStyle = j.value("uiStyle", std::string()) == "java";
         std::string code;
         field(j, "language", code);
         for (Lang const l : kLanguages)
@@ -101,7 +100,7 @@ void Settings::save() const {
                      {"showPlayers", showPlayers},   {"showWaypoints", showWaypoints}, {"beous", beous}, {"showReplayAreas", showReplayAreas},
                      {"showBiome", showBiome},       {"arrowColor", arrowColor},       {"minimap", minimap},
                      {"minimapSize", minimapSize},   {"minimapScale", minimapScale},   {"minimapCoords", minimapCoords}, {"minimapCorner", minimapCorner}, {"minimapShape", minimapShape}, {"minimapChunkGrid", minimapChunkGrid}, {"localMap", localMap},
-                     {"deathpoints", deathpoints},   {"waypointsInMini", waypointsInMini}, {"worldWaypoints", worldWaypoints}, {"worldWpMaxDist", worldWpMaxDist}, {"worldWpScale", worldWpScale}, {"cameraFov", cameraFov}, {"caveMode", caveMode}, {"playerFaces", playerFaces}, {"waypointStyle", waypointStyle}, {"compass", compassStyle}, {"guiScale", guiScale}, {"uiStyle", javaStyle ? "java" : "oreui"}, {"language", langCode(language)}, {"ui", 2},
+                     {"deathpoints", deathpoints},   {"waypointsInMini", waypointsInMini}, {"worldWaypoints", worldWaypoints}, {"worldWpMaxDist", worldWpMaxDist}, {"worldWpScale", worldWpScale}, {"cameraFov", cameraFov}, {"caveMode", caveMode}, {"playerFaces", playerFaces}, {"waypointStyle", waypointStyle}, {"compass", compassStyle}, {"guiScale", guiScale}, {"language", langCode(language)}, {"ui", 2},
                      {"depthShading", depthShading}, {"biomeBlend", biomeBlend}, {"showArrow", showArrow}, {"showZoom", showZoom},
                      {"cursorCoords", cursorCoords}, {"footsteps", footsteps}, {"waypointScale", waypointScale}};
     std::error_code ec;

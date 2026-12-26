@@ -1,5 +1,6 @@
 #include "game/GameColors.h"
 
+#include "HarnessLink.h"
 #include "atlas/Strings.h"
 
 #include <windows.h>
@@ -160,11 +161,14 @@ std::optional<color::BlockColor> GameColors::resolve(std::string const& name) {
         return table;
     }
     if (path.empty() || path.find("missing") != std::string::npos) return table;
-    if (!mPacksReady) {
-        mPacks.addGameVanilla(gameDir() / "data" / "resource_packs");
-        mPacksReady = true;
+    auto bytes = harness_link::picture(path);
+    if (!bytes) {
+        if (!mPacksReady) {
+            mPacks.addGameVanilla(gameDir() / "data" / "resource_packs");
+            mPacksReady = true;
+        }
+        bytes = mPacks.read(path, {".png", ".tga", ""});
     }
-    auto bytes = mPacks.read(path, {".png", ".tga", ""});
     if (!bytes) return table;
     int   w = 0, h = 0, n = 0;
     auto* px = stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()), &w, &h, &n, 4);
@@ -194,6 +198,12 @@ std::optional<color::BlockColor> GameColors::resolve(std::string const& name) {
 
 void GameColors::tick() {
     if (!mBiomesLoaded) loadBiomes();
+    if (harness_link::picturesChanged()) {
+        // The old colors stay until all new ones are there.
+        std::lock_guard lock(mMutex);
+        for (auto const& [name, color] : mBlocks) mQueue.insert(name);
+        mRecolor = !mQueue.empty();
+    }
     auto const deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(4);
     bool       changed  = false;
     while (std::chrono::steady_clock::now() < deadline) {
@@ -214,7 +224,11 @@ void GameColors::tick() {
         mBlocks[name] = c;
         changed       = true;
     }
-    if (changed) ++mEpoch;
+    if (!changed) return;
+    std::lock_guard lock(mMutex);
+    if (mRecolor && !mQueue.empty()) return;
+    mRecolor = false;
+    ++mEpoch;
 }
 
 } // namespace atlas::client

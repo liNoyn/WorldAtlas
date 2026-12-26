@@ -2,6 +2,8 @@
 
 #include "AtlasClient.h"
 #include "ClientNet.h"
+#include "HarnessLink.h"
+#include "MenuLink.h"
 #include "gfx/DX11Hook.h"
 #include "ui/MapUi.h"
 #include "ui/PixelIcons.h"
@@ -33,11 +35,14 @@ public:
         }
         if (!gfx::init([] { MapUi::instance().frame(); }, [] { return MapUi::instance().capturing(); }))
             mod.getLogger().warn("WorldAtlas: overlay hook failed; the map will not be drawn");
+        harness_link::connect();
         mod.getLogger().info("WorldAtlas enabled (M: world map, U: waypoints, B: new waypoint, Ctrl+M: minimap)");
         return true;
     }
 
     bool disable() {
+        harness_link::disconnect();
+        menu_link::disconnect();
         uninstallClientHooks();
         pixel::release();
         gfx::shutdown();

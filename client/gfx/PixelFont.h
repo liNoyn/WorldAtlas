@@ -1,8 +1,7 @@
 #pragma once
-// The glyphs of the Java-style screens: the game's own pixel font (data/fonts/Mojangles.ttf,
-// read from the player's installation) and, for the characters it does not have, the bitmap
-// glyphs inside the Windows fonts MS Gothic and SimSun. Every font pixel becomes a whole
-// number of screen pixels, so the text stays sharp.
+// The glyphs of the screens: the smooth letters of Bedrock's own menus (Noto Sans, data/gui/dist/hbui/fonts, read from the
+// player's installation). Where a game has them no more: its pixel font (data/fonts/Mojangles.ttf), its sheets of
+// letters (glyph_XX.png) and the bitmap glyphs of the Windows fonts MS Gothic and SimSun, in this order.
 
 #include <imgui.h>
 

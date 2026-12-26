@@ -17,6 +17,8 @@ WorldAtlas is licensed under the **GNU Lesser General Public License v3.0 only**
 | [stb](https://github.com/nothings/stb) | MIT / public domain | `licenses/stb-MIT.txt` |
 | [zlib](https://zlib.net/) | Zlib | `licenses/zlib.txt` |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | MIT | `licenses/nlohmann-json-MIT.txt` |
+| [Harness](https://github.com/liNoyn/Harness) 0.1.0 (headers only) | MIT | `licenses/Harness-MIT.txt` |
+| [ModMenu](https://github.com/liNoyn/ModMenu) (one header) | MIT | `third_party/modmenu/LICENSE` |
 
 ## References
 

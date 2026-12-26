@@ -6,7 +6,7 @@
 
 <p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas for LeviLamina"></p>
 
-**Version 0.3.3** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.4.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 Minecraft 統合版 (Bedrock Edition) 向けのワールドマップとミニマップです。LeviLamina のクライアント MOD で、サーバー MOD も任意で使えます。
 サーバー MOD を入れると、サーバーがワールドの保存データから地図を描いて配るので、行ったことのない場所や
@@ -35,8 +35,13 @@ Minecraft 統合版 (Bedrock Edition) 向けのワールドマップとミニマ
 - **ウェイポイント**: 作成、編集、非表示、絞り込み、テレポート。地図のほか、ワールド内にも名前と距離を表示します。
   着くと消える一時ウェイポイントと、死亡地点の自動記録もあります。
 - **足跡**: 最近歩いた道を表示します。
-- **UI のスタイル**: 画面の見た目を Ore UI 風と Java 版風から選べます。Java 版風では、灰色の石のボタンとドット文字になります。
+- **Java 版風の画面**: 灰色の石のボタンに、ゲームのメニューと同じ文字の画面です。
 - **言語**: 英語、日本語、簡体字中国語。ゲームの言語に合わせて切り替わり、自分で選ぶこともできます。
+- **他の MOD との連携**: [Harness](https://github.com/liNoyn/Harness) を入れると、他の MOD が渡すブロックの絵
+  (契約 `harness.block-textures.v1`) も地図の色に使います。
+  キーを他の MOD に知らせ、設定も他の MOD から見たり変えたりできます。
+  Harness がなくても WorldAtlas は動きます。
+  [ModMenu](https://github.com/liNoyn/ModMenu) と [ModMenuBE](https://github.com/AFAlimru/ModMenuBE) の設定ボタンを押すと、WorldAtlas 自身の設定画面が開きます。タイトル画面からも開けます。
 
 サーバーに WorldAtlasServer があるとき:
 

@@ -6,7 +6,7 @@
 
 <p align="center"><img src="assets/icon.png" width="128" alt="WorldAtlas for LeviLamina"></p>
 
-**Version 0.3.3** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
+**Version 0.4.0** · **Author: Noyn** · **Windows x64** · **Minecraft 1.26.60**
 
 A world map and minimap for Minecraft Bedrock Edition, built as a LeviLamina client mod with an optional server mod.
 With the server mod, the server draws the map from the saved world and shares it, so players can also see
@@ -35,8 +35,13 @@ places they have never visited and where other players are.
 - **Waypoints**: create, edit, hide, filter and teleport. Shown on the maps and in the world with name and distance.
   Temporary waypoints disappear on arrival, and death points are recorded automatically.
 - **Footsteps**: the path you walked recently.
-- **UI style**: the screens come in two styles, Ore UI and Java. The Java style has grey stone buttons and pixel letters.
+- **Java Edition look**: the screens have grey stone buttons and the letters of the game's own menus.
 - **Languages**: English, Japanese and Simplified Chinese. WorldAtlas follows the game's language, and you can also choose one yourself.
+- **Works with other mods**: with [Harness](https://github.com/liNoyn/Harness) installed, block colors also come from the block pictures
+  other mods offer (contract `harness.block-textures.v1`), and other mods can see its keys
+  and see and change its settings.
+  WorldAtlas does not need Harness.
+  In [ModMenu](https://github.com/liNoyn/ModMenu) and [ModMenuBE](https://github.com/AFAlimru/ModMenuBE), the Config button opens WorldAtlas's own settings, on the title screen too.
 
 With WorldAtlasServer on the server:
 
@@ -78,7 +83,7 @@ On the world map:
 | Cave mode / cave height | `C` / `PageUp`, `PageDown` |
 | Close | `Esc` |
 
-The settings are behind the gear icon at the top left of the map. The language and the UI style are at the bottom of that screen.
+The settings are behind the gear icon at the top left of the map. The language is on its last page.
 On **Auto**, WorldAtlas uses the game's language, and English when it does not have that language.
 Maps, waypoints and settings are saved in `mods/WorldAtlas/data/`.
 

@@ -31,9 +31,8 @@ ID3D11Device* device();
 HWND          window();
 // The font of the Minecraft-style screens for text of `size` screen pixels (null before the first frame).
 ImFont* uiFont(float size);
-// The look the fonts are for: Java's pixel letters with `guiScale` screen pixels per GUI pixel, or
-// the Ore UI ones (where the scale does not matter). Used from the next frame.
-void setUiStyle(bool java, int guiScale);
+// The screen pixels per GUI pixel the pixel letters are made for. Used from the next frame.
+void setUiScale(int guiScale);
 // Milliseconds (steady clock) since the window last delivered a mouse button / key
 // message; input that also arrives through LeviLamina's events is used only when
 // the window did not deliver it (no double clicks).

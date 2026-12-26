@@ -5,5 +5,18 @@
     "type": "native",
     "platform": "${modPlatform}",
     "description": "WorldAtlas: a world map, minimap and waypoints",
-    "author": "Noyn"
+    "author": "Noyn",
+    "modmenu": {
+        "description": {
+            "en_US": "A world map, a minimap and waypoints.",
+            "ja_JP": "世界地図、ミニマップ、ウェイポイントを追加します。",
+            "zh_CN": "添加世界地图、小地图和路径点。"
+        },
+        "license": "LGPL-3.0",
+        "links": {
+            "source": "https://github.com/liNoyn/WorldAtlas",
+            "issues": "https://github.com/liNoyn/WorldAtlas/issues"
+        }
+    },
+    "optionalDependencies": [{ "name": "Harness" }]
 }

@@ -18,6 +18,7 @@
 #include <tuple>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -38,6 +39,7 @@ public:
 
     // Client thread (LeviLamina input events). Return true when the input was used.
     bool onKey(int vk, bool down, bool inGame);
+    bool press(int vk, bool ctrl); // what a key does while playing; any thread
     void onMouse(int button, int data); // button: 1 left, 2 right, 3 middle, 4 wheel
     // Render thread.
     void frame();
@@ -46,6 +48,13 @@ public:
 
     // Any thread: a WorldAtlas screen owns mouse and keyboard.
     [[nodiscard]] bool capturing() const { return mCapturing.load(); }
+    // Any thread: a look at the settings, and a change that is made and saved with the next frame.
+    [[nodiscard]] Settings const& settings() const { return mSettings; }
+    void openSettings() { mOpenSettings = true; }
+    std::atomic<bool> mGameMenuOpen{false};
+    // A game screen is open (told every frame: the client does not tick while the game is paused).
+    void setGameMenuOpen(bool open) { mGameMenuOpen = open; }
+    void changeSettings(std::function<void(Settings&)> change);
     [[nodiscard]] bool mapsWithoutServer() const { return mSettings.localMap; }
     // Any thread: the language the game is set to (used when the setting is automatic).
     void setGameLanguage(Lang lang) { mGameLang = lang; }
@@ -152,6 +161,9 @@ private:
     std::optional<proto::PlayerInfo> mCtxPlayer;
     bool                  mDeleteArmed = false; // the second click on the delete row deletes
     bool                  mResetArmed  = false;
+    int                   mSettingsPage    = 0;
+    int                   mSettingsSection = 0; // 0: all, else the n-th
+    char                  mSettingsSearch[64]{};
     bool                  mOpenCtx     = false; // open the right-click menu in the map window
     bool                  mEditorFocus = false; // focus the first field of a screen that just opened
     bool                  mGotoOpen    = false;
@@ -169,6 +181,8 @@ private:
     std::atomic<Lang> mGameLang{Lang::Unknown};
     std::atomic<bool> mToggleMap{false};
     std::atomic<bool> mToggleMenu{false};
+    std::atomic<bool> mOpenSettings{false};
+    std::atomic<unsigned long long> mClosedAt{0}; // GetTickCount64 when the last screen closed
     std::atomic<bool> mNewAtSelf{false};
     std::atomic<bool> mToggleMinimap{false};
     float             mFov = 70.f;
@@ -178,6 +192,8 @@ private:
     std::atomic<bool> mLeaveRequested{false};
     std::atomic<bool> mTextInput{false};
     std::mutex        mKeyMutex;
+    std::mutex        mChangeMutex;
+    std::vector<std::function<void(Settings&)>> mChanges;
     std::vector<int>  mPendingKeys;
     std::vector<int>  mPendingFieldKeys;
     std::unordered_map<int, std::chrono::steady_clock::time_point> mKeyHandledAt;

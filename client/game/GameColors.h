@@ -1,6 +1,6 @@
 #pragma once
 // Map colors from the game itself, like Xaero's World Map on Java: the average of
-// each block's top texture (from the game's resource packs) times the biome's
+// each block's top texture (from other mods through Harness, else the game's resource packs) times the biome's
 // grass / foliage / water color. Biome names for the cursor readout.
 //
 // Lookups happen on the client thread (they need the block and biome registries);
@@ -55,6 +55,7 @@ private:
     bool                                               mBiomesLoaded = false;
     PackFiles                                          mPacks;
     bool                                               mPacksReady = false;
+    bool                                               mRecolor    = false; // all known blocks are being resolved again
     std::atomic<std::uint32_t>                         mEpoch{0};
 };
 

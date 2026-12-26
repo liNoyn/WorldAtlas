@@ -11,6 +11,7 @@
 #include "ui/PixelIcons.h"
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -118,7 +119,7 @@ void drawWaypointIcon(ImDrawList* dl, ImVec2 c, float size, std::uint32_t color,
         for (int i = 0; i < 3; ++i) dl->AddRectFilled({x0 + (i + 2) * u, y1 + i * u}, {x1 - (i + 2) * u, y1 + (i + 1) * u}, rgbCol(color, alpha));
     dl->AddRectFilled({x0 + u, y0 + u}, {x1 - u, y0 + 2 * u}, shadeCol(color, 1.25f, alpha)); // highlight along the top
     float fs = 6.5f * u * (letters.size() > 3 ? 0.7f : 1.0f);
-    if (mc::isJava() && u >= 2) { // whole font pixels
+    if (u >= 2) { // whole font pixels
         fs   = 9 * std::max(1.0f, u - (letters.size() > 3 ? 2 : 1));
         font = mc::font(fs);
     }
@@ -204,8 +205,14 @@ bool MapUi::onKey(int vk, bool down, bool inGame) {
         // is let go there too.
         return down;
     }
+    // The key that closed a screen through the window comes here a moment later: it must neither open the map again nor
+    // the game's pause menu.
+    if (down && GetTickCount64() - mClosedAt.load() < 150) return true;
     if (!down || !inGame) return false;
-    bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+    return press(vk, (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0);
+}
+
+bool MapUi::press(int vk, bool ctrl) {
     switch (vk) {
     case 'M':
         if (ctrl) mToggleMinimap = true;
@@ -374,10 +381,24 @@ void MapUi::openEditorFor(WpView const& v) {
 
 // ---------------------------------------------------------------- frame ----
 
+void MapUi::changeSettings(std::function<void(Settings&)> change) {
+    std::lock_guard lock(mChangeMutex);
+    mChanges.push_back(std::move(change));
+}
+
 void MapUi::frame() {
+    {
+        std::vector<std::function<void(Settings&)>> changes;
+        {
+            std::lock_guard lock(mChangeMutex);
+            changes.swap(mChanges);
+        }
+        for (auto const& change : changes) change(mSettings);
+        if (!changes.empty()) mSettings.save();
+    }
     setLanguage(mSettings.language != Lang::Unknown ? mSettings.language : mGameLang.load());
     syncWorld();
-    mc::beginFrame(mSettings.guiScale, mSettings.javaStyle);
+    mc::beginFrame(mSettings.guiScale, mSettingsOpen);
     g_wpStyle = mSettings.waypointStyle;
     mTiles.beginFrame({mSettings.slopes, mSettings.waterOpacity, mSettings.depthShading, mSettings.biomeBlend});
     auto& client = AtlasClient::instance();
@@ -400,14 +421,23 @@ void MapUi::frame() {
         }
     }
 
-    if (mToggleMap.exchange(false)) {
+    // The key that opens the map can arrive a second time through the window: not to close it again (handleKey).
+    // Nor the other way round: the key that closed it through the window can still arrive here a frame later.
+    auto const justHandled = [&](int key) {
+        auto const it = mKeyHandledAt.find(key);
+        return it != mKeyHandledAt.end() && std::chrono::steady_clock::now() - it->second < std::chrono::milliseconds(150);
+    };
+    if (mToggleMap.exchange(false) && !justHandled('M')) {
         mMapOpen = !mMapOpen;
+        mKeyHandledAt['M'] = std::chrono::steady_clock::now();
         if (mMapOpen) {
             mView.followSelf = true;
             if (self.valid) mView.dim = self.dim;
         }
     }
-    if (mToggleMenu.exchange(false)) {
+    if (mOpenSettings.exchange(false)) mSettingsOpen = true;
+    if (mToggleMenu.exchange(false) && !justHandled('U')) {
+        mKeyHandledAt['U'] = std::chrono::steady_clock::now();
         if (!mMapOpen) {
             mMapOpen = mMenuOpen = true;
             mView.followSelf = true;
@@ -491,17 +521,20 @@ void MapUi::frame() {
         log(mMapOpen ? "world map opened" : "world map closed");
     }
 
-    if (mSettings.worldWaypoints && !mMapOpen && self.valid && !self.inMenu) drawWorldWaypoints();
-    if (mSettings.minimap && !mMapOpen && self.valid && !self.inMenu) drawMinimap();
+    if (mSettings.worldWaypoints && !mMapOpen && self.valid && !self.inMenu && !mGameMenuOpen) drawWorldWaypoints();
+    if (mSettings.minimap && !mMapOpen && self.valid && !self.inMenu && !mGameMenuOpen) drawMinimap();
     if (!mMapOpen) mMenuOpen = mGotoOpen = false; // the waypoint list is part of the map screen
-    if (mMapOpen) drawWorldMap();
+    if (mMapOpen && !mSettingsOpen) drawWorldMap();
     if (mSettingsOpen) drawSettings();
+    else mResetArmed = false, mSettingsPage = mSettingsSection = 0, mSettingsSearch[0] = 0; // opens on the first page
     if (mHelpOpen) drawHelp();
     if ((mReplaySelect || mReplay.open) && !beousOn()) mReplay.open = false, cancelReplaySelect(); // turned off, or left the server
     if (mReplay.open) drawReplayDialog();
     if (mEditor.open) drawEditor();
     if (!mMapOpen) drawToasts(io.DisplaySize.y * 0.12f);
-    mCapturing = mMapOpen || mMenuOpen || mEditor.open || mSettingsOpen || mHelpOpen || mReplay.open;
+    bool const now = mMapOpen || mMenuOpen || mEditor.open || mSettingsOpen || mHelpOpen || mReplay.open;
+    if (mCapturing && !now) mClosedAt = GetTickCount64();
+    mCapturing = now;
 }
 
 // -------------------------------------------------------------- terrain ----
@@ -775,7 +808,7 @@ void MapUi::drawWorldMap() {
         char sz[160];
         if (mReplayCam) std::snprintf(sz, sizeof(sz), tr(Str::CamSize), mCamR, cw, ch, cw * 16, ch * 16);
         else std::snprintf(sz, sizeof(sz), tr(Str::AreaSize), cw, ch, cw * 16, ch * 16);
-        if (!mc::isJava() || !mReplay.open) labelBox(dl, {(p0.x + p1.x) * 0.5f, p1.y + 6}, IM_COL32_WHITE, sz);
+        if (!mReplay.open) labelBox(dl, {(p0.x + p1.x) * 0.5f, p1.y + 6}, IM_COL32_WHITE, sz);
     }
 
     // waypoints (topmost last), with hover
@@ -1057,8 +1090,8 @@ void MapUi::drawWorldMap() {
         }
     }
 
-    // The Java style's screens are see-through: leave out the texts that would show behind their title and buttons.
-    bool const covered = mc::isJava() && (mEditor.open || mSettingsOpen || mHelpOpen || mReplay.open);
+    // The screens are see-through: leave out the texts that would show behind their title and buttons.
+    bool const covered = mEditor.open || mSettingsOpen || mHelpOpen || mReplay.open;
 
     // ---- top centre: coordinates and biome ----
     if (!covered) {
@@ -1740,7 +1773,7 @@ void MapUi::drawEditor() {
     y += fh + gap * 2;
 
     float const bw = std::floor((W - sp) / 2);
-    bool ok = mc::button("##ok", tr(Str::Save), {x0, y}, {bw, fh}, mEditor.name[0] != 0, nullptr, true) || (enter && mEditor.name[0]);
+    bool ok = mc::button("##ok", tr(Str::Save), {x0, y}, {bw, fh}, mEditor.name[0] != 0) || (enter && mEditor.name[0]);
     if (mc::button("##cancel", tr(Str::Cancel), {x0 + bw + sp, y}, {bw, fh})) mEditor.open = false;
     if (ok) {
         Waypoint w{mEditor.name, mEditor.x, mEditor.y, mEditor.z, mEditor.dim, mEditor.color, true, mEditor.initials, false};
@@ -1832,7 +1865,7 @@ void MapUi::drawReplayDialog() {
     mc::text(dl, {ds.x * 0.5f, y}, IM_COL32(160, 160, 160, 255), mReplay.cam ? tr(Str::RunsCam) : tr(Str::RunsGrid), true);
     y += lh + gap;
     float const bw = std::floor((W - sp * 2) / 3);
-    if (mc::button("##rstart", tr(Str::StartRecording), {x0, y}, {bw, fh}, valid, nullptr, true) || (enter && valid)) {
+    if (mc::button("##rstart", tr(Str::StartRecording), {x0, y}, {bw, fh}, valid) || (enter && valid)) {
         proto::ReplayArea a{mReplay.name, mReplay.title, {}, static_cast<std::uint8_t>(mReplay.dim), mReplay.x1, mReplay.z1, mReplay.x2, mReplay.z2};
         if (mReplay.cam) client.startReplayCam(a, {mReplay.name, mReplay.cx, mReplay.cy, mReplay.cz, static_cast<std::uint8_t>(mReplay.radius)});
         else client.startReplay(a);
@@ -1851,132 +1884,158 @@ void MapUi::drawReplayDialog() {
 
 // Minecraft's options layout: two columns of 150-wide buttons, a heading per group,
 // "Done" at the bottom. Left click goes to the next value, right click back.
+namespace {
+std::string lowered(char const* text) {
+    std::string out = text;
+    for (auto& ch : out)
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    return out;
+}
+} // namespace
+
+// Laid out as Xaero's World Map lays its settings out: twelve buttons of 200 x 20 to a page,
+// what they belong to and the search above them, the pages below.
 void MapUi::drawSettings() {
     ImVec2 const ds = ImGui::GetIO().DisplaySize;
     float const  g  = mc::u();
     mc::beginScreen("##atlas_settings");
-    mc::title(tr(Str::SettingsTitle));
-    float const bw = std::round(150 * g), bh = std::round(20 * g), gapX = std::round(10 * g), rowH = std::round(24 * g);
-    float const xa = std::round(ds.x * 0.5f - bw - gapX * 0.5f), xb = xa + bw + gapX;
-    float const top = std::round(30 * g), bottom = ds.y - std::round(32 * g);
-    bool        c   = false;
-    if (mc::beginList("##settingslist", {xa - std::round(10 * g), top}, {bw * 2 + gapX + std::round(20 * g), bottom - top})) {
-        ImVec2 const o   = mc::listOrigin();
-        auto*        ldl = ImGui::GetWindowDrawList();
-        float        y   = o.y + 2 * g;
-        int          col = 0;
-        auto at = [&]() {
-            ImVec2 p{col ? xb : xa, y};
-            if (col) y += rowH;
-            col ^= 1;
-            return p;
-        };
-        auto heading = [&](char const* t) {
-            if (col) y += rowH, col = 0;
-            y += std::round(2 * g);
-            mc::text(ldl, {ds.x * 0.5f, y}, IM_COL32(208, 209, 212, 255), t, true);
-            y += std::round(14 * g);
-        };
-        ImVec2 const sz{bw, bh};
-        char const* const slopes[] = {tr(Str::Off), "2D", "3D"};
-        char const* const cave[]   = {tr(Str::Off), tr(Str::Auto), tr(Str::On)};
-        char const* const compass[] = {tr(Str::CompassNeedle), tr(Str::CompassArrow), tr(Str::CompassCross), tr(Str::CompassNone)};
-        char const* const wpStyle[] = {tr(Str::StylePennant), tr(Str::StyleStepped), tr(Str::Square)};
-        char const* const gui[]     = {tr(Str::Auto), "1", "2", "3", "4", "5", "6"};
-        static constexpr std::uint32_t kArrow[] = {0xE53935, 0x43A047, 0x1E88E5, 0xFDD835, 0x8E24AA, 0xFFFFFF, 0x202020};
-        char const* const arrowNames[] = {tr(Str::Red), tr(Str::Green), tr(Str::Blue), tr(Str::Yellow), tr(Str::Purple), tr(Str::White), tr(Str::Black)};
+    auto*       dl = ImGui::GetWindowDrawList();
+    if (mMapOpen || !AtlasClient::instance().self().valid) dl->AddRectFilled({0, 0}, ds, IM_COL32(11, 11, 11, 255)); // over the map and the title screen
+    float const mid = std::round(ds.x * 0.5f);
+    float const bw = std::round(200 * g), bh = std::round(20 * g), rowH = std::round(24 * g);
+    float const xa = mid - std::round(205 * g), xb = mid + std::round(5 * g);
+    float const y0 = std::round(ds.y / g / 7) * g; // Xaero's: a seventh of the height
+    bool        c  = false;
 
-        heading(tr(Str::WorldMap));
-        c |= mc::cycle("##slopes", tr(Str::Slopes), mSettings.slopes, slopes, at(), sz, tr(Str::SlopesTip));
-        c |= mc::toggle("##depth", tr(Str::DepthShading), mSettings.depthShading, at(), sz);
-        c |= mc::toggle("##blend", tr(Str::BiomeBlend), mSettings.biomeBlend, at(), sz, tr(Str::BiomeBlendTip));
-        c |= mc::slider("##water", tr(Str::WaterOpacity), mSettings.waterOpacity, 0.3f, 1.0f, "%.2f", at(), sz);
-        c |= mc::cycle("##cave", tr(Str::CaveMode), mSettings.caveMode, cave, at(), sz, tr(Str::CaveModeTip));
-        c |= mc::toggle("##grid", tr(Str::ChunkGrid), mSettings.chunkGrid, at(), sz);
-        c |= mc::toggle("##coords", tr(Str::CursorCoords), mSettings.cursorCoords, at(), sz);
-        c |= mc::toggle("##biome", tr(Str::BiomeName), mSettings.showBiome, at(), sz);
-        c |= mc::toggle("##localmap", tr(Str::LocalMap), mSettings.localMap, at(), sz,
-                        tr(Str::LocalMapTip));
-        c |= mc::toggle("##zoom", tr(Str::ZoomFactor), mSettings.showZoom, at(), sz);
-        c |= mc::toggle("##steps", tr(Str::Footsteps), mSettings.footsteps, at(), sz);
+    struct Entry {
+        char const*                         section;
+        char const*                         label;
+        std::function<bool(ImVec2, ImVec2)> draw;
+    };
+    std::vector<Entry>       entries;
+    std::vector<char const*> sections;
+    char const*              section = "";
+    auto                     add     = [&](char const* label, std::function<bool(ImVec2, ImVec2)> draw) {
+        if (sections.empty() || sections.back() != section) sections.push_back(section);
+        entries.push_back({section, label, std::move(draw)});
+    };
+    char const* const slopes[] = {tr(Str::Off), "2D", "3D"};
+    char const* const cave[]   = {tr(Str::Off), tr(Str::Auto), tr(Str::On)};
+    char const* const compass[] = {tr(Str::CompassNeedle), tr(Str::CompassArrow), tr(Str::CompassCross), tr(Str::CompassNone)};
+    char const* const wpStyle[] = {tr(Str::StylePennant), tr(Str::StyleStepped), tr(Str::Square)};
+    char const* const gui[]     = {tr(Str::Auto), "1", "2", "3", "4", "5", "6"};
+    static constexpr std::uint32_t kArrow[] = {0xE53935, 0x43A047, 0x1E88E5, 0xFDD835, 0x8E24AA, 0xFFFFFF, 0x202020};
+    char const* const arrowNames[] = {tr(Str::Red), tr(Str::Green), tr(Str::Blue), tr(Str::Yellow), tr(Str::Purple), tr(Str::White), tr(Str::Black)};
 
-        heading(tr(Str::OnTheMap));
-        c |= mc::toggle("##players", tr(Str::Players), mSettings.showPlayers, at(), sz);
-        c |= mc::toggle("##faces", tr(Str::PlayerFaces), mSettings.playerFaces, at(), sz);
-        c |= mc::toggle("##wps", tr(Str::Waypoints), mSettings.showWaypoints, at(), sz);
-        c |= mc::toggle("##arrow", tr(Str::OwnArrow), mSettings.showArrow, at(), sz);
-        {
-            int cur = 0;
-            for (int i = 0; i < 7; ++i)
-                if (kArrow[i] == mSettings.arrowColor) cur = i;
-            if (mc::cycle("##arrowcol", tr(Str::ArrowColor), cur, arrowNames, at(), sz)) {
-                mSettings.arrowColor = kArrow[cur];
-                c                    = true;
-            }
-        }
-        c |= mc::cycle("##compass", tr(Str::Compass), mSettings.compassStyle, compass, at(), sz);
-        c |= mc::cycle("##wpstyle", tr(Str::WaypointStyle), mSettings.waypointStyle, wpStyle, at(), sz);
-        c |= mc::slider("##wpscale", tr(Str::WaypointSize), mSettings.waypointScale, 0.5f, 3.0f, "%.1fx", at(), sz);
-        c |= mc::toggle("##death", tr(Str::RecordDeaths), mSettings.deathpoints, at(), sz);
-        if (AtlasClient::instance().features() & proto::FeatureReplay) { // only where the server has Beous
-            c |= mc::toggle("##beous", tr(Str::BeousTools), mSettings.beous, at(), sz, tr(Str::BeousToolsTip));
-            if (mSettings.beous) c |= mc::toggle("##replays", tr(Str::ReplayAreas), mSettings.showReplayAreas, at(), sz);
-        }
+    section = tr(Str::WorldMap);
+    add(tr(Str::Slopes), [&](ImVec2 at, ImVec2 sz) { return mc::cycle("##slopes", tr(Str::Slopes), mSettings.slopes, slopes, at, sz, tr(Str::SlopesTip)); });
+    add(tr(Str::DepthShading), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##depth", tr(Str::DepthShading), mSettings.depthShading, at, sz); });
+    add(tr(Str::BiomeBlend), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##blend", tr(Str::BiomeBlend), mSettings.biomeBlend, at, sz, tr(Str::BiomeBlendTip)); });
+    add(tr(Str::WaterOpacity), [&](ImVec2 at, ImVec2 sz) { return mc::slider("##water", tr(Str::WaterOpacity), mSettings.waterOpacity, 0.3f, 1.0f, "%.2f", at, sz); });
+    add(tr(Str::CaveMode), [&](ImVec2 at, ImVec2 sz) { return mc::cycle("##cave", tr(Str::CaveMode), mSettings.caveMode, cave, at, sz, tr(Str::CaveModeTip)); });
+    add(tr(Str::ChunkGrid), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##grid", tr(Str::ChunkGrid), mSettings.chunkGrid, at, sz); });
+    add(tr(Str::CursorCoords), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##coords", tr(Str::CursorCoords), mSettings.cursorCoords, at, sz); });
+    add(tr(Str::BiomeName), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##biome", tr(Str::BiomeName), mSettings.showBiome, at, sz); });
+    add(tr(Str::LocalMap), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##localmap", tr(Str::LocalMap), mSettings.localMap, at, sz,
+                    tr(Str::LocalMapTip)); });
+    add(tr(Str::ZoomFactor), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##zoom", tr(Str::ZoomFactor), mSettings.showZoom, at, sz); });
+    add(tr(Str::Footsteps), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##steps", tr(Str::Footsteps), mSettings.footsteps, at, sz); });
 
-        heading(tr(Str::InWorldHead));
-        c |= mc::toggle("##worldwp", tr(Str::InWorld), mSettings.worldWaypoints, at(), sz);
-        c |= mc::sliderInt("##worldwpdist", tr(Str::InWorldDistance), mSettings.worldWpMaxDist, 0, 10000, "%d", at(), sz);
-        c |= mc::slider("##worldwpscale", tr(Str::InWorldSize), mSettings.worldWpScale, 0.5f, 3.0f, "%.1fx", at(), sz);
-        c |= mc::sliderInt("##camfov", tr(Str::Fov), mSettings.cameraFov, 0, 150, "%d", at(), sz,
-                           tr(Str::FovTip));
-
-        heading(tr(Str::Minimap));
-        c |= mc::toggle("##mini", tr(Str::MinimapKey), mSettings.minimap, at(), sz);
-        c |= mc::sliderInt("##minisize", tr(Str::MinimapSize), mSettings.minimapSize, 0, 500, "%d", at(), sz);
-        c |= mc::slider("##miniscale", tr(Str::MinimapZoom), mSettings.minimapScale, 0.25f, 8.0f, "%.2fx", at(), sz, true);
-        c |= mc::toggle("##minicoords", tr(Str::Coords), mSettings.minimapCoords, at(), sz);
-        char const* const corners[] = {tr(Str::TopLeft), tr(Str::TopRight), tr(Str::BottomLeft), tr(Str::BottomRight)};
-        c |= mc::cycle("##minicorner", tr(Str::MinimapCorner), mSettings.minimapCorner, corners, at(), sz);
-        char const* const shapes[] = {tr(Str::Square), tr(Str::Round)};
-        c |= mc::cycle("##minishape", tr(Str::MinimapShape), mSettings.minimapShape, shapes, at(), sz);
-        c |= mc::toggle("##minigrid", tr(Str::MinimapGrid), mSettings.minimapChunkGrid, at(), sz);
-        c |= mc::toggle("##miniwps", tr(Str::Waypoints), mSettings.waypointsInMini, at(), sz);
-
-        heading(tr(Str::Display));
-        {
-            static constexpr Lang kChoices[] = {Lang::Unknown, Lang::English, Lang::Japanese, Lang::Chinese};
-            char const* const     names[]    = {tr(Str::LangAuto), tr(Str::LangEn), tr(Str::LangJa), tr(Str::LangZh)};
-            int                   cur        = static_cast<int>(std::find(std::begin(kChoices), std::end(kChoices), mSettings.language) - std::begin(kChoices));
-            if (mc::cycle("##lang", tr(Str::Language), cur, names, at(), sz, tr(Str::LanguageTip))) {
-                mSettings.language = kChoices[cur]; // in use from the next frame
-                c                  = true;
-            }
-        }
-        {
-            static constexpr char const* kStyles[] = {"Ore UI", "Java"}; // names, the same in every language
-            int                          style     = mSettings.javaStyle ? 1 : 0;
-            if (mc::cycle("##style", tr(Str::UiStyle), style, kStyles, at(), sz, tr(Str::UiStyleTip))) {
-                mSettings.javaStyle = style == 1;
-                c                   = true;
-            }
-        }
-        c |= mc::cycle("##gui", tr(Str::GuiSize), mSettings.guiScale, gui, at(), sz, tr(Str::GuiSizeTip));
-        if (col) y += rowH;
-        mc::endList(y - o.y + 4 * g);
+    section = tr(Str::OnTheMap);
+    add(tr(Str::Players), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##players", tr(Str::Players), mSettings.showPlayers, at, sz); });
+    add(tr(Str::PlayerFaces), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##faces", tr(Str::PlayerFaces), mSettings.playerFaces, at, sz); });
+    add(tr(Str::MapWaypoints), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##wps", tr(Str::MapWaypoints), mSettings.showWaypoints, at, sz); });
+    add(tr(Str::OwnArrow), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##arrow", tr(Str::OwnArrow), mSettings.showArrow, at, sz); });
+    add(tr(Str::ArrowColor), [&](ImVec2 at, ImVec2 sz) {
+        int cur = 0;
+        for (int i = 0; i < 7; ++i)
+            if (kArrow[i] == mSettings.arrowColor) cur = i;
+        if (!mc::cycle("##arrowcol", tr(Str::ArrowColor), cur, arrowNames, at, sz)) return false;
+        mSettings.arrowColor = kArrow[cur];
+        return true;
+    });
+    add(tr(Str::Compass), [&](ImVec2 at, ImVec2 sz) { return mc::cycle("##compass", tr(Str::Compass), mSettings.compassStyle, compass, at, sz); });
+    add(tr(Str::WaypointStyle), [&](ImVec2 at, ImVec2 sz) { return mc::cycle("##wpstyle", tr(Str::WaypointStyle), mSettings.waypointStyle, wpStyle, at, sz); });
+    add(tr(Str::WaypointSize), [&](ImVec2 at, ImVec2 sz) { return mc::slider("##wpscale", tr(Str::WaypointSize), mSettings.waypointScale, 0.5f, 3.0f, "%.1fx", at, sz); });
+    add(tr(Str::RecordDeaths), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##death", tr(Str::RecordDeaths), mSettings.deathpoints, at, sz); });
+    if (AtlasClient::instance().features() & proto::FeatureReplay) { // only where the server has Beous
+        add(tr(Str::BeousTools), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##beous", tr(Str::BeousTools), mSettings.beous, at, sz, tr(Str::BeousToolsTip)); });
+        if (mSettings.beous) add(tr(Str::ReplayAreas), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##replays", tr(Str::ReplayAreas), mSettings.showReplayAreas, at, sz); });
     }
-    float const by = ds.y - std::round(27 * g);
-    mc::footer(bottom);
-    if (mc::button("##reset", mResetArmed ? tr(Str::ResetAgain) : tr(Str::Reset), {xa, by}, {bw, bh})) {
+
+    section = tr(Str::InWorldHead);
+    add(tr(Str::InWorld), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##worldwp", tr(Str::InWorld), mSettings.worldWaypoints, at, sz); });
+    add(tr(Str::InWorldDistance), [&](ImVec2 at, ImVec2 sz) { return mc::sliderInt("##worldwpdist", tr(Str::InWorldDistance), mSettings.worldWpMaxDist, 0, 10000, "%d", at, sz); });
+    add(tr(Str::InWorldSize), [&](ImVec2 at, ImVec2 sz) { return mc::slider("##worldwpscale", tr(Str::InWorldSize), mSettings.worldWpScale, 0.5f, 3.0f, "%.1fx", at, sz); });
+    add(tr(Str::Fov), [&](ImVec2 at, ImVec2 sz) { return mc::sliderInt("##camfov", tr(Str::Fov), mSettings.cameraFov, 0, 150, "%d", at, sz,
+                       tr(Str::FovTip)); });
+
+    section = tr(Str::Minimap);
+    add(tr(Str::MinimapKey), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##mini", tr(Str::MinimapKey), mSettings.minimap, at, sz); });
+    add(tr(Str::MinimapSizeLong), [&](ImVec2 at, ImVec2 sz) { return mc::sliderInt("##minisize", tr(Str::MinimapSizeLong), mSettings.minimapSize, 0, 500, "%d", at, sz); });
+    add(tr(Str::MinimapZoom), [&](ImVec2 at, ImVec2 sz) { return mc::slider("##miniscale", tr(Str::MinimapZoom), mSettings.minimapScale, 0.25f, 8.0f, "%.2fx", at, sz, true); });
+    add(tr(Str::MinimapCoords), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##minicoords", tr(Str::MinimapCoords), mSettings.minimapCoords, at, sz); });
+    char const* const corners[] = {tr(Str::TopLeft), tr(Str::TopRight), tr(Str::BottomLeft), tr(Str::BottomRight)};
+    add(tr(Str::MinimapCorner), [&](ImVec2 at, ImVec2 sz) { return mc::cycle("##minicorner", tr(Str::MinimapCorner), mSettings.minimapCorner, corners, at, sz); });
+    char const* const shapes[] = {tr(Str::Square), tr(Str::Round)};
+    add(tr(Str::MinimapShape), [&](ImVec2 at, ImVec2 sz) { return mc::cycle("##minishape", tr(Str::MinimapShape), mSettings.minimapShape, shapes, at, sz); });
+    add(tr(Str::MinimapGrid), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##minigrid", tr(Str::MinimapGrid), mSettings.minimapChunkGrid, at, sz); });
+    add(tr(Str::MinimapWaypoints), [&](ImVec2 at, ImVec2 sz) { return mc::toggle("##miniwps", tr(Str::MinimapWaypoints), mSettings.waypointsInMini, at, sz); });
+
+    section = tr(Str::Display);
+    static constexpr Lang kChoices[]  = {Lang::Unknown, Lang::English, Lang::Japanese, Lang::Chinese};
+    char const* const     langNames[] = {tr(Str::LangAuto), tr(Str::LangEn), tr(Str::LangJa), tr(Str::LangZh)};
+    add(tr(Str::Language), [&](ImVec2 at, ImVec2 sz) {
+        int cur = static_cast<int>(std::find(std::begin(kChoices), std::end(kChoices), mSettings.language) - std::begin(kChoices));
+        if (!mc::cycle("##lang", tr(Str::Language), cur, langNames, at, sz, tr(Str::LanguageTip))) return false;
+        mSettings.language = kChoices[cur]; // in use from the next frame
+        return true;
+    });
+    add(tr(Str::GuiSize), [&](ImVec2 at, ImVec2 sz) { return mc::cycle("##gui", tr(Str::GuiSize), mSettings.guiScale, gui, at, sz, tr(Str::GuiSizeTip)); });
+
+    mSettingsSection = std::clamp(mSettingsSection, 0, static_cast<int>(sections.size()));
+    std::vector<Entry const*> shown;
+    std::string const         wanted = lowered(mSettingsSearch);
+    for (auto const& e : entries) {
+        if (mSettingsSection > 0 && e.section != sections[static_cast<std::size_t>(mSettingsSection - 1)]) continue;
+        if (!wanted.empty() && lowered(e.label).find(wanted) == std::string::npos && lowered(e.section).find(wanted) == std::string::npos) continue;
+        shown.push_back(&e);
+    }
+    constexpr int kPerPage = 12;
+    int const     pages    = std::max(1, (static_cast<int>(shown.size()) + kPerPage - 1) / kPerPage);
+    mSettingsPage          = std::clamp(mSettingsPage, 0, pages - 1);
+
+    std::string const title = std::string(tr(Str::SettingsTitle)) + " (" + std::to_string(mSettingsPage + 1) + "/" + std::to_string(pages) + ")";
+    mc::text(dl, {mid, y0 - 14 * g}, IM_COL32_WHITE, title.c_str(), true);
+    float const sw = std::round(75 * g);
+    if (mc::button("##reset", mResetArmed ? tr(Str::ResetSure) : tr(Str::ResetShort), {xb + bw - sw, y0 - 20 * g}, {sw, bh}, true,
+                   mResetArmed ? tr(Str::ResetAgain) : tr(Str::Reset))) {
         if (mResetArmed) {
             mSettings.resetDefaults();
             c = true;
         }
         mResetArmed = !mResetArmed;
     }
-    if (mc::button("##done", tr(Str::Done), {xb, by}, {bw, bh}, true, nullptr, true)) {
-        mSettingsOpen = false;
-        mResetArmed   = false;
+    if (mc::dropDown("##sections", mSettingsSection == 0 ? tr(Str::AllSettings) : sections[static_cast<std::size_t>(mSettingsSection - 1)], {xa, y0 + 8 * g}, bw)) {
+        for (int i = 0; i <= static_cast<int>(sections.size()); ++i)
+            if (mc::menuItem(i == 0 ? tr(Str::AllSettings) : sections[static_cast<std::size_t>(i - 1)])) mSettingsSection = i, mSettingsPage = 0;
+        mc::endMenu();
     }
+    char before[sizeof(mSettingsSearch)];
+    std::memcpy(before, mSettingsSearch, sizeof(before));
+    mc::textField("##search", mSettingsSearch, sizeof(mSettingsSearch), {xb, y0 + 4 * g}, {bw, bh}, tr(Str::SearchHint));
+    if (std::strcmp(before, mSettingsSearch) != 0) mSettingsPage = 0;
+
+    float const top = y0 + 28 * g;
+    for (int i = 0; i < kPerPage; ++i) {
+        auto const n = static_cast<std::size_t>(mSettingsPage * kPerPage + i);
+        if (n >= shown.size()) break;
+        c |= shown[n]->draw({i % 2 ? xb : xa, top + static_cast<float>(i / 2) * rowH}, {bw, bh});
+    }
+    float const by = top + 6 * rowH;
+    if (mc::button("##prev", tr(Str::PrevPage), {xa, by}, {sw, bh}, mSettingsPage > 0)) --mSettingsPage;
+    if (mc::button("##next", tr(Str::NextPage), {xb + bw - sw, by}, {sw, bh}, mSettingsPage + 1 < pages)) ++mSettingsPage;
+    if (mc::button("##done", tr(Str::Back), {mid - std::round(bw * 0.5f), by}, {bw, bh})) mSettingsOpen = false;
     if (c) mSettings.save();
     mc::endScreen();
 }
@@ -2012,7 +2071,7 @@ void MapUi::drawHelp() {
     }
     float const bw = std::round(200 * g);
     mc::footer(ds.y - std::round(32 * g));
-    if (mc::button("##helpdone", tr(Str::Done), {std::round(mid - bw * 0.5f), ds.y - std::round(27 * g)}, {bw, std::round(20 * g)}, true, nullptr, true)) mHelpOpen = false;
+    if (mc::button("##helpdone", tr(Str::Done), {std::round(mid - bw * 0.5f), ds.y - std::round(27 * g)}, {bw, std::round(20 * g)})) mHelpOpen = false;
     mc::endScreen();
 }
 
